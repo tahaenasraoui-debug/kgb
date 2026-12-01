@@ -1,97 +1,58 @@
-<div align="center">
+# KGB
 
-## KGB
+Client-side GBA, 3DS Virtual Console (`.cia`), and Nintendo DS (`.nds`) ROM inspector, extractor, and icon editor built with React, TypeScript, and TanStack Start, paired with a standalone zero-dependency Python 3 CLI (`public/kgb.py`).
 
-**GBA ROMs out of 3DS Virtual Console `.cia` files, packed into DS `.nds` files, all in your browser.**
+![KGB Walkthrough](docs/assets/demo.gif)
 
-[![CI](https://github.com/tahaenasraoui-debug/kgb/actions/workflows/ci.yml/badge.svg)](https://github.com/tahaenasraoui-debug/kgb/actions/workflows/ci.yml)
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?logo=vercel)](https://kgb-theta.vercel.app)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+## Features
 
-</div>
+- **In-browser inspection (zero uploads):** Drop a `.cia`, `.cxi`, `.gba`, or `.nds` file, or click **Try sample .cia** to inspect a synthetic Virtual Console inject immediately.
+- **CIA to GBA extraction:** Parses Nintendo 3DS AGB_FIRM (`NoCrypto`) injects, strips boot preambles, decodes BLZ-compressed `.code`, inspects the `0x360`-byte `.CAA` footer (save chip, RTC flag, LCD ghosting fix, sleep combo, and video LUT), trims optional trailing `0xFF` padding, and exports `.gba`, 48x48 SMDH PNG icons, `.caa.json`, and `.caa.bin`.
+- **GBA to DS title card packing:** Embeds a `.gba` ROM as `rom.gba` inside a `.nds` carrier binary with top/bottom DS screen previews and optional 16-color (`32x32`) banner artwork.
+- **DS banner icon patching:** Inspects files inside `.nds`/`.srl` ROMs, extracts embedded `.gba` payloads, and writes custom `32x32` menu icons (`*.icon.nds`).
+- **Python 3 CLI (`public/kgb.py`):** Stdlib-only terminal extractor (`python3 public/kgb.py game.cia -o ./out --trim-ff`, `--synth`, `--self-test`).
 
-Get a GBA ROM out of a Nintendo 3DS Virtual Console `.cia`, pack that ROM into a Nintendo DS `.nds`, or change the icon on a DS file.
+## Screenshots
 
-Files stay in the browser. Nothing is uploaded.
+| Desktop (`1440x900`) | Mobile (`390x844`) |
+| :---: | :---: |
+| ![KGB Desktop](docs/assets/desktop.png) | ![KGB Mobile](docs/assets/mobile.png) |
 
-**Live App:** [kgb-theta.vercel.app](https://kgb-theta.vercel.app)
-
-![KGB screenshot](assets/image.png)
-
-## What you can do
-
-- **CIA to GBA.** Drop a NoCrypto `.cia` from a GBA Virtual Console inject. KGB strips the AGB_FIRM boot preamble and the `.CAA` footer and gives you the `.gba`.
-- **GBA to DS.** Pack a `.gba` into a `.nds`. The DS shows a title card. The original ROM is stored inside as `rom.gba`. A DS does not run the GBA game by itself.
-- **DS to GBA.** If a GBA ROM is stored in the `.nds`, download it unchanged.
-- **Menu icon.** Put a picture on the DS banner (header `+0x68`). It is reduced to 32×32 and 16 colors.
-- **GBA to CIA.** KGB does not build `.cia` files. Use an established injector such as NSUI or vcoven.
-
-Save type, clock, and a few header fields are shown with the file. Offsets and the raw footer are under **Save config and offsets**.
-
-Use files you are allowed to have. Do not share ROMs you do not own.
-
-## Run the site
-
-You need Node.js 22.
+## Quick Start
 
 ```bash
-git clone https://github.com/tahaenasraoui-debug/kgb.git
-cd kgb
-npm install
+npm install --no-audit --no-fund
 npm run dev
 ```
 
-Open `http://localhost:8080`.
-
-Build and preview:
+Open `http://localhost:8080` in your browser, or run the standalone CLI directly:
 
 ```bash
-npm run build
-npm run preview
+python3 public/kgb.py --self-test
+python3 public/kgb.py game.cia -o ./out --trim-ff
 ```
 
-`npm run build` produces a server build in `.vercel/output`, not a static folder. It cannot be dropped onto GitHub Pages as is. Preview it with `npm run preview`.
+## Architecture
 
-## Python CLI (`public/kgb.py`)
+- `src/components/kgb-app.tsx` & `src/components/kgb/`: File ingestion, sample `.cia` loader, CIA dossier, GBA header panel, DS carrier preview, NDS icon editor, and Python CLI viewer.
+- `src/lib/kgb/`: Binary parsers and encoders (`parse.ts`, `blz.ts`, `gba.ts`, `smdh.ts`, `nds.ts`, `screen.ts`, `crc16.ts`, `format.ts`, `synthetic.ts`).
+- `public/kgb.py`: Standalone Python 3 extractor synchronized with the TypeScript parser tests.
 
-`public/kgb.py` runs the CIA-to-GBA extraction step from the terminal using only the Python 3 standard library (no third-party packages). DS `.nds` packing and banner icon editing remain in the web app.
+## Verification
 
 ```bash
-# Extract the .gba ROM, .caa.json metadata, .caa.bin raw footer, and 48x48 .png icon
-python3 public/kgb.py game.cia -o ./out
-
-# Drop trailing 0xFF padding from the extracted .gba
-python3 public/kgb.py game.cia -o ./out --trim-ff
-
-# Generate a synthetic test .cia
-python3 public/kgb.py --synth sample.cia
-
-# Run the built-in synthetic CIA and BLZ round-trip self-test
+npm run lint
+npm run typecheck
+npm test
 python3 public/kgb.py --self-test
+npm run build
 ```
 
 ## Contributing
 
-Contributions, bug reports, and feature suggestions are welcome. For larger changes or new features, please open an issue first to discuss the approach before writing code.
-
-1. Fork the repository and create a branch from `main` (e.g., `git checkout -b fix/short-description` or `feat/short-description`).
-2. Keep pull requests focused on a single change and follow the existing code style.
-3. Run the local checks before opening a PR:
-
-   ```bash
-   npm run lint
-   npm run typecheck
-   npm test
-   python3 public/kgb.py --self-test
-   npm run build
-   ```
-
-4. Open a Pull Request describing what changed and why (link any related issue).
-
-Never commit copyrighted ROM or CIA files; use `python3 public/kgb.py --synth` to generate synthetic fixtures.
-
-When reporting bugs, please include steps to reproduce, expected vs. actual behavior, and your environment details (OS, browser/Node.js, and Python version).
+1. Fork or branch from `main` for focused bug fixes, format parsers, or UI polish.
+2. Run `npm run lint`, `npm run typecheck`, `npm test`, `python3 public/kgb.py --self-test`, and `npm run build` before opening a pull request.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+See [LICENSE](LICENSE).
