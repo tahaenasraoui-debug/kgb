@@ -64,7 +64,7 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
   const magic = asciiField(data, ncch + 0x100, 4);
   if (magic !== "NCCH") {
     throw new KgbError(
-      `Expected NCCH magic at ${ncch + 0x100}, found "${magic || "—"}". This is not an unwrapped GBA VC CIA.`,
+      `Expected NCCH magic at ${ncch + 0x100}, found "${magic || "(empty)"}". This is not an unwrapped GBA VC CIA.`,
       warnings,
     );
   }
@@ -137,7 +137,7 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
   if (romStart === null) {
     throw new KgbError(
       encrypted
-        ? "No GBA cartridge header in .code. The CIA looks encrypted — KGB only reads NoCrypto injects (vcoven / NSUI)."
+        ? "No GBA cartridge header in .code. The CIA looks encrypted; KGB only reads NoCrypto injects (vcoven / NSUI)."
         : "No GBA cartridge header in .code. The logo, fixed 0x96 byte, and header checksum never matched.",
       warnings,
     );

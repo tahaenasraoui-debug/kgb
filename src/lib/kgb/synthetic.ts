@@ -12,7 +12,7 @@ const INK = [0x1a, 0x1c, 0x14, 255] as const;
 const STAMP = [0xc4, 0x45, 0x36, 255] as const;
 const PAPER = [0xe6, 0xe1, 0xd3, 255] as const;
 
-/** 48×48 dossier seal. Shared with kgb.py — keep the geometry in lockstep. */
+/** 48x48 dossier seal. Shared with kgb.py; keep the geometry in lockstep. */
 export function syntheticIconRgba(): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(48 * 48 * 4);
   for (let y = 0; y < 48; y++) {

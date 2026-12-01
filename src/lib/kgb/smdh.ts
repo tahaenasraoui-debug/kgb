@@ -101,7 +101,7 @@ export function parseSmdh(data: Uint8Array): { titles: SmdhTitles; icon: Uint8Cl
     }
   }
   if (!chosen) {
-    chosen = { language: "—", short: "", long: "", publisher: "" };
+    chosen = { language: "Unknown", short: "", long: "", publisher: "" };
   }
   let icon: Uint8ClampedArray | null = null;
   if (data.length >= LARGE_ICON_OFFSET + LARGE_ICON_BYTES) {
