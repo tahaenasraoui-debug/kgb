@@ -5,11 +5,11 @@
   --color-sky: #8fd4f8;
   --color-field: #fffdf6;
   --color-ink: #2a3348;
-  --color-muted: #5d6b86;
+  --color-muted: #4c5a74;
   --color-line: #3d62b8;
   --color-line-deep: #24408a;
   --color-line-lite: #d7ebff;
-  --color-red: #e4453a;
+  --color-red: #c9352b;
   --color-red-deep: #a82822;
   --color-green: #3aaa4a;
   --color-gold: #f6d34a;
@@ -27,7 +27,7 @@
 
   html,
   body {
-    min-height: 100%;
+    min-height: 100dvh;
     background-color: var(--color-sky);
     background-image:
       radial-gradient(circle at 8% -8%, #ffffff 0, transparent 26%),
@@ -41,6 +41,12 @@
   ::selection {
     background: var(--color-gold);
     color: var(--color-ink);
+  }
+
+  :focus-visible,
+  label.btn:has(:focus-visible) {
+    outline: 3px solid var(--color-line-deep);
+    outline-offset: 2px;
   }
 }
 
@@ -63,6 +69,7 @@
     border-radius: 12px;
     font-weight: 800;
     line-height: 1.2;
+    transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
   }
 
   .btn:disabled {
@@ -103,6 +110,21 @@
   .menu-off {
     color: var(--color-line-deep);
     border: 3px solid transparent;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background: #b52d24;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background: var(--color-line-lite);
+    }
+
+    .menu-off:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--color-field) 72%, transparent);
+      border-color: color-mix(in srgb, var(--color-line) 45%, transparent);
+    }
   }
 }
 

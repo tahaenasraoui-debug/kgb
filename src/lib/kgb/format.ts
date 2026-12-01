@@ -25,7 +25,7 @@ export function describeSave(id: number): SaveInfo {
 }
 
 export function hex(n: number, width = 8): string {
-  if (!Number.isFinite(n) || n < 0) return "—";
+  if (!Number.isFinite(n) || n < 0) return "--";
   return "0x" + Math.trunc(n).toString(16).toUpperCase().padStart(width, "0");
 }
 
@@ -104,11 +104,11 @@ export function dossierLog(d: Dossier): string[] {
     `FILE  ${d.fileName}  ${formatBytes(d.fileSize)}`,
     `CIA   header ${hex(o.ciaHeader)}   cert ${hex(o.certSize, 4)}  ticket ${hex(o.ticketSize, 4)}  tmd ${hex(o.tmdSize, 4)}`,
     `NCCH  ${hex(o.ncch)}   magic OK   title ${d.titleId}`,
-    `FLAG  ${d.encrypted ? "CRYPTO SET — payload may be ciphertext" : "NoCrypto (flags[7] bit2)"}   product ${d.productCode || "—"}`,
-    `EXEFS ${hex(o.exefs)}   files ${d.exefsNames.filter(Boolean).join(" ") || "—"}`,
+    `FLAG  ${d.encrypted ? "CRYPTO SET: payload may be ciphertext" : "NoCrypto (flags[7] bit2)"}   product ${d.productCode || "--"}`,
+    `EXEFS ${hex(o.exefs)}   files ${d.exefsNames.filter(Boolean).join(" ") || "--"}`,
     `CODE  ${hex(o.codeInFile)}   ${d.codeCompressed ? (d.decompressed ? "BLZ decompressed" : "BLZ flag set") : "uncompressed .code"}`,
     `ROM   .code+${hex(o.romStartInCode)}   preamble ${d.preambleBytes} bytes${d.preambleBytes === 0x2000 ? "  (vcoven 0x2000 boot)" : ""}`,
-    `HEAD  "${d.gba.title || "—"}"  ${d.gba.gameCode || "----"}  maker ${d.gba.maker || "--"}  ver ${d.gba.version}  chk ${d.gba.checksumOk ? "OK" : "BAD"}`,
+    `HEAD  "${d.gba.title || "--"}"  ${d.gba.gameCode || "----"}  maker ${d.gba.maker || "--"}  ver ${d.gba.version}  chk ${d.gba.checksumOk ? "OK" : "BAD"}`,
     `CAA   .code+${hex(o.footerInCode)}   magic ${d.caa.magicOk ? ".CAA" : "MISSING"}   rom_size ${hex(d.caa.romSize)} ${d.romSizeFieldTrusted ? "trusted" : "FALLBACK"}`,
     `SAVE  ${hex(d.caa.save.id, 2)}  ${d.caa.save.name}   RTC ${d.caa.save.rtc ? "YES" : "NO"}`,
     `LCD   ghosting ${hex(d.caa.lcdGhosting, 2)}  ${ghostingLabel(d.caa.lcdGhosting)}   sleep ${hex(d.caa.sleepCombo, 4)}`,
