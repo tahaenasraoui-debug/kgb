@@ -1,4 +1,5 @@
 import { crc16 } from "./crc16.ts";
+import { looksLikeGb, readGbHeader, type GbHeader } from "./gb.ts";
 import { readGbaHeader } from "./gba.ts";
 import {
   BRASS,
@@ -44,6 +45,7 @@ const VRAM_C = 0x06840000;
 export type NdsFile = { name: string; start: number; size: number };
 
 export type EmbeddedGba = { name: string; rom: Uint8Array; header: GbaHeader };
+export type EmbeddedGb = { name: string; system: "gb" | "gbc"; rom: Uint8Array; header: GbHeader };
 
 export type NdsInfo = {
   fileName: string;
@@ -63,6 +65,7 @@ export type NdsInfo = {
   iconRgba: Uint8ClampedArray | null;
   files: NdsFile[];
   gba: EmbeddedGba | null;
+  embeddedGb: EmbeddedGb | null;
   warnings: string[];
 };
 
@@ -985,24 +988,42 @@ function listNitro(rom: Uint8Array): NdsFile[] {
   return files;
 }
 
-function pickGba(rom: Uint8Array, files: NdsFile[]): EmbeddedGba | null {
+function pickEmbeddedRoms(
+  rom: Uint8Array,
+  files: NdsFile[],
+): { gba: EmbeddedGba | null; embeddedGb: EmbeddedGb | null } {
   const ranked = [...files].sort((a, b) => {
     const score = (file: NdsFile) => {
       const name = file.name.toLowerCase();
-      if (name === "rom.gba" || name.endsWith("/rom.gba")) return 0;
-      if (/\.(gba|agb|mb)$/.test(name)) return 1;
+      if (name === "rom.gba" || name.endsWith("/rom.gba") || name === "rom.gbc" || name === "rom.gb") return 0;
+      if (/\.(gba|agb|mb|gb|gbc)$/.test(name)) return 1;
       return 2;
     };
     return score(a) - score(b);
   });
+  let gba: EmbeddedGba | null = null;
+  let embeddedGb: EmbeddedGb | null = null;
   for (const file of ranked) {
     if (file.size < 0xc0 || file.start + file.size > rom.length) continue;
     const bytes = rom.slice(file.start, file.start + file.size);
-    const header = readGbaHeader(bytes);
-    if (!header.logoOk) continue;
-    return { name: file.name, rom: bytes, header };
+    if (!gba) {
+      const header = readGbaHeader(bytes);
+      if (header.logoOk) {
+        gba = { name: file.name, rom: bytes, header };
+        continue;
+      }
+    }
+    if (!embeddedGb && looksLikeGb(bytes)) {
+      const header = readGbHeader(bytes, 0x100);
+      embeddedGb = {
+        name: file.name,
+        system: header.cgbSupported ? "gbc" : "gb",
+        rom: bytes,
+        header,
+      };
+    }
   }
-  return null;
+  return { gba, embeddedGb };
 }
 
 export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): NdsInfo {
@@ -1044,9 +1065,9 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
   }
 
   const files = listNitro(rom);
-  const gba = pickGba(rom, files);
-  if (!gba) {
-    warnings.push("No GBA image in the filesystem. A native DS game cannot be turned into a GBA ROM.");
+  const { gba, embeddedGb } = pickEmbeddedRoms(rom, files);
+  if (!gba && !embeddedGb) {
+    warnings.push("No GBA/GB/GBC image in the filesystem. A native DS game cannot be turned into a GBA ROM.");
   }
 
   return {
@@ -1067,6 +1088,7 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
     iconRgba,
     files,
     gba,
+    embeddedGb,
     warnings,
   };
 }

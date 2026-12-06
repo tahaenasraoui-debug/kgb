@@ -14,6 +14,7 @@ export default tseslint.config(
       ".vercel/**",
       ".nitro/**",
       "node_modules/**",
+      "public/mgba/**",
       "src/routeTree.gen.ts",
     ],
   },

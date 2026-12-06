@@ -1,23 +1,35 @@
 {
   "name": "kgb",
+  "version": "2.0.0",
   "private": true,
   "sideEffects": false,
   "type": "module",
+  "engines": {
+    "node": ">=22.6.0"
+  },
   "scripts": {
+    "postinstall": "node scripts/sync-mgba.mjs",
+    "predev": "node scripts/sync-mgba.mjs",
     "dev": "vite dev --host 0.0.0.0 --port 8080",
+    "prebuild": "node scripts/sync-mgba.mjs",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "prepreview": "node scripts/sync-mgba.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --experimental-strip-types --test src/lib/kgb/kgb.test.ts",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/nunito": "^5.3.1",
     "@tailwindcss/vite": "^4.3.0",
     "@tanstack/react-router": "^1.170.0",
     "@tanstack/react-start": "^1.168.60",
     "@vitejs/plugin-react": "^5.2.0",
+    "@wasm-gaming/mgba-wasm": "^0.3.1",
     "lucide-react": "^0.510.0",
     "nitro": "3.0.260610-beta",
     "react": "^19.2.0",
