@@ -27,7 +27,7 @@ export type Offsets = {
   preambleInCode: number;
   romStartInCode: number;
   footerInCode: number;
-  romInFile: number;
+  romInFile: number | null;
 };
 
 export type GbaHeader = {

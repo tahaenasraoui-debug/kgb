@@ -107,7 +107,7 @@ export function dossierLog(d: Dossier): string[] {
     `FLAG  ${d.encrypted ? "CRYPTO SET: payload may be ciphertext" : "NoCrypto (flags[7] bit2)"}   product ${d.productCode || "--"}`,
     `EXEFS ${hex(o.exefs)}   files ${d.exefsNames.filter(Boolean).join(" ") || "--"}`,
     `CODE  ${hex(o.codeInFile)}   ${d.codeCompressed ? (d.decompressed ? "BLZ decompressed" : "BLZ flag set") : "uncompressed .code"}`,
-    `ROM   .code+${hex(o.romStartInCode)}   preamble ${d.preambleBytes} bytes${d.preambleBytes === 0x2000 ? "  (vcoven 0x2000 boot)" : ""}`,
+    `ROM   .code+${hex(o.romStartInCode)}   file ${o.romInFile !== null ? hex(o.romInFile) : "BLZ compressed"}   preamble ${d.preambleBytes} bytes${d.preambleBytes === 0x2000 ? "  (vcoven 0x2000 boot)" : ""}`,
     `HEAD  "${d.gba.title || "--"}"  ${d.gba.gameCode || "----"}  maker ${d.gba.maker || "--"}  ver ${d.gba.version}  chk ${d.gba.checksumOk ? "OK" : "BAD"}`,
     `CAA   .code+${hex(o.footerInCode)}   magic ${d.caa.magicOk ? ".CAA" : "MISSING"}   rom_size ${hex(d.caa.romSize)} ${d.romSizeFieldTrusted ? "trusted" : "FALLBACK"}`,
     `SAVE  ${hex(d.caa.save.id, 2)}  ${d.caa.save.name}   RTC ${d.caa.save.rtc ? "YES" : "NO"}`,

@@ -3,7 +3,7 @@ import { Terminal, TriangleAlert } from "lucide-react";
 import { CarrierPanel } from "@/components/kgb/carrier-panel";
 import { CiaView } from "@/components/kgb/cia-view";
 import { CliPanel } from "@/components/kgb/cli-panel";
-import { downloadBlob, extensionOf, readImageFile, rgbaToPng } from "@/components/kgb/file-helpers";
+import { bytesToBlob, downloadBlob, extensionOf, readImageFile, rgbaToPng } from "@/components/kgb/file-helpers";
 import { GbaView } from "@/components/kgb/gba-view";
 import { NdsView } from "@/components/kgb/nds-view";
 import { TabButton } from "@/components/kgb/shared";
@@ -187,7 +187,7 @@ export function KgbApp() {
 
   function saveRom() {
     if (!dossier || !ciaRom) return;
-    downloadBlob(new Blob([new Uint8Array(ciaRom)]), romDownloadName(dossier.gba.title, dossier.gba.gameCode));
+    downloadBlob(bytesToBlob(ciaRom), romDownloadName(dossier.gba.title, dossier.gba.gameCode));
   }
 
   function saveJson() {
@@ -200,7 +200,7 @@ export function KgbApp() {
   function saveFooter() {
     if (!dossier) return;
     const stem = romDownloadName(dossier.gba.title, dossier.gba.gameCode).replace(/\.gba$/, "");
-    downloadBlob(new Blob([new Uint8Array(dossier.caa.footer)]), `${stem}.caa.bin`);
+    downloadBlob(bytesToBlob(dossier.caa.footer), `${stem}.caa.bin`);
   }
 
   async function saveIcon() {
@@ -221,13 +221,13 @@ export function KgbApp() {
       iconRgba: carryLabel.iconRgba,
       bannerImage: bannerSource,
     });
-    downloadBlob(new Blob([new Uint8Array(nds)]), ndsDownloadName(carryLabel.title, carryLabel.gameCode));
+    downloadBlob(bytesToBlob(nds), ndsDownloadName(carryLabel.title, carryLabel.gameCode));
   }
 
   function saveEmbeddedGba() {
     if (loaded?.kind !== "nds" || !loaded.info.gba) return;
     const header = loaded.info.gba.header;
-    downloadBlob(new Blob([new Uint8Array(loaded.info.gba.rom)]), romDownloadName(header.title, header.gameCode));
+    downloadBlob(bytesToBlob(loaded.info.gba.rom), romDownloadName(header.title, header.gameCode));
   }
 
   async function saveBannerIcon() {
@@ -254,7 +254,7 @@ export function KgbApp() {
       const patched = installBannerIcon(loaded.rom, pickedIcon.image);
       const base = loaded.info.fileName.replace(/\.(nds|srl)$/i, "") || "cartridge";
       const name = `${base}.icon.nds`;
-      downloadBlob(new Blob([new Uint8Array(patched)]), name);
+      downloadBlob(bytesToBlob(patched), name);
       setLoaded({ kind: "nds", info: parseNds(patched, name), rom: patched });
       setPickedIcon(null);
       setIconNote(null);

@@ -31,6 +31,11 @@ export const NDS_LOGO = Uint8Array.of(
 export const CARRIER_README =
   "KGB NDS carrier\nThis is not a port. rom.gba is the original GBA image, byte for byte.\nBooting this file only shows the label. Extract rom.gba to play.\n";
 
+export function carrierReadmeFor(embedName = "rom.gba"): string {
+  if (embedName === "rom.gba") return CARRIER_README;
+  return `KGB NDS carrier\nThis is not a port. ${embedName} is the original ROM image, byte for byte.\nBooting this file only shows the label. Extract ${embedName} to play.\n`;
+}
+
 const ARM9_RAM = 0x02000000;
 const ARM7_RAM = 0x03800000;
 const VRAM_A = 0x06800000;
@@ -53,6 +58,8 @@ export type NdsInfo = {
   logoCrcOk: boolean;
   bannerTitle: string;
   bannerOffset: number;
+  bannerVersion: number;
+  hasDsiAnimatedIcon: boolean;
   iconRgba: Uint8ClampedArray | null;
   files: NdsFile[];
   gba: EmbeddedGba | null;
@@ -68,6 +75,7 @@ export type CarrierInput = {
   maker?: string;
   version?: number;
   checksumOk?: boolean;
+  embedName?: string;
   /** Drawn on the bottom label screen. Does not change the menu icon by itself. */
   iconRgba?: Uint8ClampedArray | null;
   /**
@@ -345,7 +353,8 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
   return { top: vram.slice(0, FRAME_BYTES), bottom: vram.slice(0x40000, 0x40000 + FRAME_BYTES) };
 }
 
-const ICON_PALETTE = [INK, BRASS, PAPER, STAMP, DUST, rgb555(0x17, 0x19, 0x10)];
+// Index 0 is transparent per GBATEK 4bpp NDS banner specification.
+const ICON_PALETTE = [0x0000, INK, BRASS, PAPER, STAMP, DUST, rgb555(0x17, 0x19, 0x10)];
 
 function glyphBits(ch: string): number[] {
   const rows: Record<string, number[]> = {
@@ -389,14 +398,14 @@ function glyphBits(ch: string): number[] {
   return rows[ch] ?? [0b11111, 0b10001, 0b10001, 0b10001, 0b10001, 0b10001, 0b11111];
 }
 
-function stampIcon(code: string): Uint8Array {
-  const idx = new Uint8Array(32 * 32);
+function stampIcon(code: string, badge = "GBA"): Uint8Array {
+  const idx = new Uint8Array(32 * 32).fill(1);
   for (let i = 0; i < 32; i++) {
-    idx[i] = 1;
-    idx[31 * 32 + i] = 1;
-    idx[i * 32] = 1;
-    idx[i * 32 + 31] = 1;
-    idx[32 + i] = 3;
+    idx[i] = 2;
+    idx[31 * 32 + i] = 2;
+    idx[i * 32] = 2;
+    idx[i * 32 + 31] = 2;
+    if (i > 0 && i < 31) idx[32 + i] = 4;
   }
   const paint = (text: string, x: number, y: number, color: number) => {
     let cx = x;
@@ -414,9 +423,9 @@ function stampIcon(code: string): Uint8Array {
       cx += 6;
     }
   };
-  paint("GBA", 7, 5, 2);
+  paint(badge, badge.length <= 2 ? 10 : 7, 5, 3);
   const clean = (code || "----").toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 4).padEnd(4, "X");
-  paint(clean, 4, 18, 1);
+  paint(clean, 4, 18, 2);
   return idx;
 }
 
@@ -452,12 +461,20 @@ export function decodeBannerIcon(banner: Uint8Array): Uint8ClampedArray | null {
           const byte = banner[tile + py * 4 + px / 2] ?? 0;
           const colors = [byte & 0xf, byte >> 4];
           for (let k = 0; k < 2; k++) {
-            const [r, g, b] = pal[colors[k]!] ?? [0, 0, 0];
+            const colorIdx = colors[k]!;
             const o = ((ty * 8 + py) * 32 + tx * 8 + px + k) * 4;
-            rgba[o] = r;
-            rgba[o + 1] = g;
-            rgba[o + 2] = b;
-            rgba[o + 3] = 255;
+            if (colorIdx === 0) {
+              rgba[o] = 0;
+              rgba[o + 1] = 0;
+              rgba[o + 2] = 0;
+              rgba[o + 3] = 0;
+            } else {
+              const [r, g, b] = pal[colorIdx] ?? [0, 0, 0];
+              rgba[o] = r;
+              rgba[o + 1] = g;
+              rgba[o + 2] = b;
+              rgba[o + 3] = 255;
+            }
           }
         }
       }
@@ -488,26 +505,32 @@ function readUtf16(data: Uint8Array, off: number): string {
   return s.trim();
 }
 
-function buildBanner(title: string, code: string, icon?: { tiles: Uint8Array; palette: Uint8Array } | null): Uint8Array {
+function buildBanner(
+  title: string,
+  code: string,
+  icon?: { tiles: Uint8Array; palette: Uint8Array } | null,
+  customBannerText?: string | null,
+  badge = "GBA",
+): Uint8Array {
   const banner = new Uint8Array(0x840);
   putU16(banner, 0, 1);
-  const drawn = icon ?? encodeIcon(stampIcon(code), ICON_PALETTE);
+  const drawn = icon ?? encodeIcon(stampIcon(code, badge), ICON_PALETTE);
   banner.set(drawn.tiles, 0x20);
   banner.set(drawn.palette, 0x220);
-  const line = `${title || "Untitled"} [${code || "----"}] GBA`.slice(0, 128);
+  const line = (customBannerText?.trim() || `${title || "Untitled"} [${code || "----"}] ${badge}`).slice(0, 128);
   const field = utf16Field(line);
   for (let lang = 0; lang < 6; lang++) banner.set(field, 0x240 + lang * 256);
   putU16(banner, 2, crc16(banner, 0x20, 0x840));
   return banner;
 }
 
-type Pix = { r: number; g: number; b: number };
+type Pix = { r: number; g: number; b: number; transparent?: boolean };
 
 function channelOf(pixel: Pix, channel: number): number {
   return channel === 0 ? pixel.r : channel === 1 ? pixel.g : pixel.b;
 }
 
-/** Shrink any picture to the 32×32 the DS menu actually stores. */
+/** Shrink any picture to the 32x32 the DS menu actually stores. */
 function downsample32(rgba: Uint8ClampedArray, width: number, height: number): Pix[] {
   const out: Pix[] = [];
   for (let y = 0; y < 32; y++) {
@@ -519,24 +542,34 @@ function downsample32(rgba: Uint8ClampedArray, width: number, height: number): P
       let r = 0;
       let g = 0;
       let b = 0;
-      let n = 0;
+      let aSum = 0;
+      let total = 0;
+      let opaque = 0;
       for (let yy = y0; yy < y1 && yy < height; yy++) {
         for (let xx = x0; xx < x1 && xx < width; xx++) {
           const i = (yy * width + xx) * 4;
-          if ((rgba[i + 3] ?? 0) < 16) continue;
+          const a = rgba[i + 3] ?? 255;
+          total++;
+          aSum += a;
+          if (a < 16) continue;
           r += rgba[i] ?? 0;
           g += rgba[i + 1] ?? 0;
           b += rgba[i + 2] ?? 0;
-          n++;
+          opaque++;
         }
       }
-      out.push(n === 0 ? { r: 0, g: 0, b: 0 } : { r: r / n, g: g / n, b: b / n });
+      if (opaque === 0 || (total > 0 && aSum / total < 128)) {
+        out.push({ r: 0, g: 0, b: 0, transparent: true });
+      } else {
+        out.push({ r: r / opaque, g: g / opaque, b: b / opaque, transparent: false });
+      }
     }
   }
   return out;
 }
 
 function medianCut(pixels: Pix[], maxColors: number): Pix[] {
+  if (pixels.length === 0) return [];
   const boxes: Pix[][] = [pixels.slice()];
   while (boxes.length < maxColors) {
     let best = -1;
@@ -599,29 +632,37 @@ export function squareImage(rgba: Uint8ClampedArray | null | undefined): RgbaIma
   return { rgba, width: side, height: side };
 }
 
-/** 32×32, 16-color, 4bpp icon the way the NDS banner stores it. */
+/** 32x32, 15 opaque colors + index-0 transparency, 4bpp icon the way the NDS banner stores it. */
 export function quantizeToBanner(image: RgbaImage): { tiles: Uint8Array; palette: Uint8Array; preview: Uint8ClampedArray } {
   if (image.width < 1 || image.height < 1 || image.rgba.length < image.width * image.height * 4) {
     throw new KgbError("That picture is empty.");
   }
   const pixels = downsample32(image.rgba, image.width, image.height);
-  const cuts = medianCut(pixels, 16);
-  const colors: number[] = [];
+  const opaquePixels = pixels.filter((p) => !p.transparent);
+  const cuts = medianCut(opaquePixels, 15);
+  const opaqueColors: number[] = [];
   for (const pixel of cuts) {
     const color = rgb555(Math.round(pixel.r), Math.round(pixel.g), Math.round(pixel.b));
-    if (!colors.includes(color)) colors.push(color);
+    if (!opaqueColors.includes(color)) opaqueColors.push(color);
   }
-  if (colors.length === 0) colors.push(0);
-  while (colors.length < 16) colors.push(colors[colors.length - 1]!);
-  const expanded = colors.slice(0, 16).map((color) => expand555(color));
+  if (opaqueColors.length === 0) opaqueColors.push(INK);
+  while (opaqueColors.length < 15) opaqueColors.push(opaqueColors[opaqueColors.length - 1]!);
+  // Palette slot 0 is always transparent per DS 4bpp banner spec.
+  const colors = [0x0000, ...opaqueColors.slice(0, 15)];
+  const expanded = colors.map((color) => expand555(color));
   const index = new Uint8Array(32 * 32);
   for (let i = 0; i < pixels.length; i++) {
-    const r = Math.round(pixels[i]!.r);
-    const g = Math.round(pixels[i]!.g);
-    const b = Math.round(pixels[i]!.b);
-    let best = 0;
+    const pixel = pixels[i]!;
+    if (pixel.transparent) {
+      index[i] = 0;
+      continue;
+    }
+    const r = Math.round(pixel.r);
+    const g = Math.round(pixel.g);
+    const b = Math.round(pixel.b);
+    let best = 1;
     let bestD = Infinity;
-    for (let c = 0; c < 16; c++) {
+    for (let c = 1; c < 16; c++) {
       const [pr, pg, pb] = expanded[c]!;
       const d = (pr - r) * (pr - r) + (pg - g) * (pg - g) + (pb - b) * (pb - b);
       if (d < bestD) {
@@ -634,31 +675,47 @@ export function quantizeToBanner(image: RgbaImage): { tiles: Uint8Array; palette
   const packed = encodeIcon(index, colors);
   const preview = new Uint8ClampedArray(32 * 32 * 4);
   for (let i = 0; i < index.length; i++) {
-    const [r, g, b] = expanded[index[i]!]!;
-    preview[i * 4] = r;
-    preview[i * 4 + 1] = g;
-    preview[i * 4 + 2] = b;
-    preview[i * 4 + 3] = 255;
+    const idx = index[i]!;
+    if (idx === 0) {
+      preview[i * 4] = 0;
+      preview[i * 4 + 1] = 0;
+      preview[i * 4 + 2] = 0;
+      preview[i * 4 + 3] = 0;
+    } else {
+      const [r, g, b] = expanded[idx]!;
+      preview[i * 4] = r;
+      preview[i * 4 + 1] = g;
+      preview[i * 4 + 2] = b;
+      preview[i * 4 + 3] = 255;
+    }
   }
   return { tiles: packed.tiles, palette: packed.palette, preview };
 }
 
 /** What the DS menu will show for this header icon choice. Null image = text seal. */
-export function previewHeaderIcon(code: string, image: RgbaImage | null): Uint8ClampedArray {
+export function previewHeaderIcon(code: string, image: RgbaImage | null, badge = "GBA"): Uint8ClampedArray {
   const icon = image ? quantizeToBanner(image) : null;
-  return decodeBannerIcon(buildBanner("", code || "----", icon)) ?? new Uint8ClampedArray(32 * 32 * 4);
+  return decodeBannerIcon(buildBanner("", code || "----", icon, null, badge)) ?? new Uint8ClampedArray(32 * 32 * 4);
 }
 
 function refreshBannerCrcs(banner: Uint8Array) {
-  const version = u16(banner, 0) & 0xff;
+  const rawVersion = u16(banner, 0);
+  const version = rawVersion & 0xff;
   if (banner.length >= 0x840) putU16(banner, 2, crc16(banner, 0x20, 0x840));
   if (version >= 2 && banner.length >= 0x940) putU16(banner, 4, crc16(banner, 0x20, 0x940));
   if (version >= 3 && banner.length >= 0xa40) putU16(banner, 6, crc16(banner, 0x20, 0xa40));
+  if (rawVersion === 0x0103 && banner.length >= 0x23c0) {
+    putU16(banner, 8, crc16(banner, 0x1240, 0x23c0));
+  }
 }
 
-function appendBanner(source: Uint8Array, picture: { tiles: Uint8Array; palette: Uint8Array }): Uint8Array {
+function appendBanner(
+  source: Uint8Array,
+  picture: { tiles: Uint8Array; palette: Uint8Array } | null,
+  title?: string | null,
+): Uint8Array {
   const bannerOff = alignUp(Math.max(source.length, 0x4000), 0x200);
-  const banner = buildBanner(readAscii(source, 0, 12), readAscii(source, 0x0c, 4), picture);
+  const banner = buildBanner(readAscii(source, 0, 12), readAscii(source, 0x0c, 4), picture, title);
   const out = new Uint8Array(bannerOff + banner.length);
   out.set(source);
   out.set(banner, bannerOff);
@@ -675,30 +732,88 @@ function appendBanner(source: Uint8Array, picture: { tiles: Uint8Array; palette:
   return out;
 }
 
+export type BannerPatch = {
+  image?: RgbaImage | null;
+  title?: string | null;
+};
+
+/**
+ * Patch the banner referenced by NDS header +0x68 (icon, DSi 0x0103 animated slot 0, and/or UTF-16LE title).
+ * An existing banner is patched in place. A missing one is appended and the header is retargeted.
+ */
+export function patchNdsBanner(source: Uint8Array, patch: BannerPatch): Uint8Array {
+  if (!isNdsRom(source)) {
+    throw new KgbError("Not an NDS cartridge. The Nintendo logo at 0xC0 never matched.");
+  }
+  const picture = patch.image ? quantizeToBanner(patch.image) : null;
+  const cleanTitle = patch.title?.trim() ? patch.title.trim().slice(0, 128) : null;
+  if (!picture && !cleanTitle) {
+    throw new KgbError("Nothing to patch: provide an icon image or a banner title.");
+  }
+  const bannerOff = u32(source, 0x68);
+  const iconFits = bannerOff >= 0x200 && bannerOff + 0x240 <= source.length;
+  const crcFits = iconFits && bannerOff + 0x840 <= source.length;
+  if (!iconFits || !crcFits) return appendBanner(source, picture, cleanTitle);
+
+  const rom = new Uint8Array(source);
+  const rawVersion = u16(rom, bannerOff);
+  const version = rawVersion & 0xff;
+  const isDsiAnimated = rawVersion === 0x0103 && bannerOff + 0x23c0 <= rom.length;
+
+  if (picture) {
+    rom.set(picture.tiles, bannerOff + 0x20);
+    rom.set(picture.palette, bannerOff + 0x220);
+    if (isDsiAnimated) {
+      // DSi 0x0103 banners show animated bitmap slot 0 / palette slot 0 on DSi & 3DS menus.
+      rom.set(picture.tiles, bannerOff + 0x1240);
+      rom.set(picture.palette, bannerOff + 0x2240);
+      // Set animation token 0: 1 frame duration, bitmap 0, palette 0, no flip, followed by end-of-sequence 0x0000.
+      putU16(rom, bannerOff + 0x2340, 0x0001);
+      putU16(rom, bannerOff + 0x2342, 0x0000);
+    }
+  }
+
+  if (cleanTitle) {
+    const field = utf16Field(cleanTitle);
+    for (let lang = 0; lang < 6; lang++) {
+      rom.set(field, bannerOff + 0x240 + lang * 256);
+    }
+    if (version >= 2 && bannerOff + 0x940 <= rom.length) {
+      rom.set(field, bannerOff + 0x840);
+    }
+    if (version >= 3 && bannerOff + 0xa40 <= rom.length) {
+      rom.set(field, bannerOff + 0x940);
+    }
+  }
+
+  const span = isDsiAnimated
+    ? 0x23c0
+    : version >= 3 && bannerOff + 0xa40 <= rom.length
+      ? 0xa40
+      : version >= 2 && bannerOff + 0x940 <= rom.length
+        ? 0x940
+        : 0x840;
+  refreshBannerCrcs(rom.subarray(bannerOff, bannerOff + span));
+  return rom;
+}
+
 /**
  * Write a picture into the banner referenced by NDS header +0x68.
  * An existing banner is patched in place. A missing one is appended and the header is retargeted.
  */
 export function installBannerIcon(source: Uint8Array, image: RgbaImage): Uint8Array {
-  if (!isNdsRom(source)) {
-    throw new KgbError("Not an NDS cartridge. The Nintendo logo at 0xC0 never matched.");
-  }
-  const picture = quantizeToBanner(image);
-  const bannerOff = u32(source, 0x68);
-  const iconFits = bannerOff >= 0x200 && bannerOff + 0x240 <= source.length;
-  const crcFits = iconFits && bannerOff + 0x840 <= source.length;
-  if (!iconFits || !crcFits) return appendBanner(source, picture);
-  const rom = new Uint8Array(source);
-  rom.set(picture.tiles, bannerOff + 0x20);
-  rom.set(picture.palette, bannerOff + 0x220);
-  const version = u16(rom, bannerOff) & 0xff;
-  const span = version >= 3 && bannerOff + 0xa40 <= rom.length ? 0xa40 : version >= 2 && bannerOff + 0x940 <= rom.length ? 0x940 : 0x840;
-  refreshBannerCrcs(rom.subarray(bannerOff, bannerOff + span));
-  return rom;
+  return patchNdsBanner(source, { image });
 }
 
-function buildFnt(): Uint8Array {
-  const names = ["rom.gba", "readme.txt"];
+export function extractNitroFile(rom: Uint8Array, file: NdsFile): Uint8Array {
+  if (file.start < 0 || file.size < 0 || file.start + file.size > rom.length) {
+    throw new KgbError(`NitroFS file "${file.name}" points outside the ROM.`);
+  }
+  return rom.slice(file.start, file.start + file.size);
+}
+
+function buildFnt(embedName = "rom.gba"): Uint8Array {
+  const names = [embedName, "readme.txt"];
   let nameBytes = 1;
   for (const name of names) nameBytes += 1 + name.length;
   const fnt = new Uint8Array(8 + nameBytes);
@@ -733,6 +848,7 @@ function carrierLabel(input: CarrierInput): CarrierLabel {
     version: input.version ?? header.version,
     bytes: input.rom.length,
     checksumOk: input.checksumOk ?? header.checksumOk,
+    embedName: input.embedName || "rom.gba",
     iconRgba: input.iconRgba,
   };
 }
@@ -741,14 +857,20 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
   if (input.rom.length < 0xc0) {
     throw new KgbError("That file is too small to be a GBA cartridge.");
   }
+  const embedName = input.embedName || "rom.gba";
+  const badge = embedName.toLowerCase().endsWith(".gbc")
+    ? "GBC"
+    : embedName.toLowerCase().endsWith(".gb")
+      ? "GB"
+      : "GBA";
   const label = carrierLabel(input);
   const screens = renderCarrierScreens(label);
   const arm9 = buildArm9Image(screens.top, screens.bottom);
   const arm7 = Uint8Array.of(0xfe, 0xff, 0xff, 0xea);
-  const fnt = buildFnt();
+  const fnt = buildFnt(embedName);
   const bannerIcon = input.bannerImage ? quantizeToBanner(input.bannerImage) : null;
-  const banner = buildBanner(label.title, label.gameCode, bannerIcon);
-  const readme = new TextEncoder().encode(CARRIER_README);
+  const banner = buildBanner(label.title, label.gameCode, bannerIcon, null, badge);
+  const readme = new TextEncoder().encode(carrierReadmeFor(embedName));
 
   let cursor = 0x4000;
   const arm9Off = cursor;
@@ -899,12 +1021,22 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
   if (unit === 2) warnings.push("Unit code says DSi. Filesystem fields are still read as an NDS cart.");
 
   let bannerTitle = "";
+  let bannerVersion = 0;
+  let hasDsiAnimatedIcon = false;
   let iconRgba: Uint8ClampedArray | null = null;
   const bannerOff = u32(rom, 0x68);
   if (bannerOff >= 0x200 && bannerOff + 0x840 <= rom.length) {
     const banner = rom.subarray(bannerOff, bannerOff + 0x840);
+    bannerVersion = u16(banner, 0);
+    hasDsiAnimatedIcon = bannerVersion === 0x0103 && bannerOff + 0x23c0 <= rom.length;
     const expect = crc16(banner, 0x20, 0x840);
     if (expect !== u16(banner, 2)) warnings.push("Banner CRC does not match. The icon may be garbled.");
+    if (hasDsiAnimatedIcon) {
+      const dsiBanner = rom.subarray(bannerOff, bannerOff + 0x23c0);
+      if (crc16(dsiBanner, 0x1240, 0x23c0) !== u16(dsiBanner, 8)) {
+        warnings.push("DSi animated banner CRC does not match.");
+      }
+    }
     bannerTitle = readUtf16(banner, 0x340) || readUtf16(banner, 0x240);
     iconRgba = decodeBannerIcon(banner);
   } else {
@@ -930,6 +1062,8 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
     logoCrcOk,
     bannerTitle,
     bannerOffset: bannerOff,
+    bannerVersion,
+    hasDsiAnimatedIcon,
     iconRgba,
     files,
     gba,

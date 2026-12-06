@@ -32,6 +32,7 @@ export function CiaView({
     ["NCCH", hex(dossier.offsets.ncch)],
     ["ExeFS", hex(dossier.offsets.exefs)],
     ["ROM start", hex(dossier.offsets.romStartInCode)],
+    ["ROM in file", dossier.offsets.romInFile !== null ? hex(dossier.offsets.romInFile) : "BLZ compressed"],
     [".CAA footer", hex(dossier.offsets.footerInCode)],
     ["Icon", dossier.offsets.iconInFile >= 0 ? hex(dossier.offsets.iconInFile) : "None"],
   ];

@@ -205,7 +205,7 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
     preambleInCode: 0,
     romStartInCode: romStart,
     footerInCode: footerStart,
-    romInFile: codeOff + romStart,
+    romInFile: decompressed ? null : codeOff + romStart,
   };
   void headerSize;
 
