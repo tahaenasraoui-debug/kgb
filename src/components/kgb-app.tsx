@@ -7,7 +7,7 @@ import { bytesToBlob, downloadBlob, extensionOf, readImageFile, rgbaToPng } from
 import { GbaView } from "@/components/kgb/gba-view";
 import { NdsView } from "@/components/kgb/nds-view";
 import { TabButton } from "@/components/kgb/shared";
-import { caaJson, ndsDownloadName, romDownloadName, trimTrailingFf } from "@/lib/kgb/format";
+import { caaJson, ndsDownloadName, romDownloadName, romDownloadNameForSystem, trimTrailingFf } from "@/lib/kgb/format";
 import { readGbaHeader } from "@/lib/kgb/gba";
 import {
   installBannerIcon,
@@ -47,7 +47,10 @@ export function KgbApp() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const dossier = loaded?.kind === "cia" ? loaded.dossier : null;
-  const trimmed = useMemo(() => (dossier ? trimTrailingFf(dossier.rom) : null), [dossier]);
+  const trimmed = useMemo(
+    () => (dossier && dossier.system === "gba" ? trimTrailingFf(dossier.rom) : null),
+    [dossier],
+  );
   const ciaRom = trim && trimmed ? trimmed.bytes : dossier?.rom;
   const trimmedCount = trimmed?.trimmed ?? 0;
 
@@ -61,15 +64,30 @@ export function KgbApp() {
   const carryLabel = useMemo<CarrierLabel | null>(() => {
     if (!carryRom) return null;
     if (loaded?.kind === "cia" && dossier) {
-      return {
-        title: dossier.smdh?.short || dossier.gba.title,
-        gameCode: dossier.gba.gameCode,
-        maker: dossier.gba.maker,
-        version: dossier.gba.version,
-        bytes: carryRom.length,
-        checksumOk: dossier.gba.checksumOk,
-        iconRgba: dossier.iconRgba,
-      };
+      if (dossier.gba) {
+        return {
+          title: dossier.smdh?.short || dossier.gba.title,
+          gameCode: dossier.gba.gameCode,
+          maker: dossier.gba.maker,
+          version: dossier.gba.version,
+          bytes: carryRom.length,
+          checksumOk: dossier.gba.checksumOk,
+          embedName: "rom.gba",
+          iconRgba: dossier.iconRgba,
+        };
+      }
+      if (dossier.gb) {
+        return {
+          title: dossier.smdh?.short || dossier.gb.title,
+          gameCode: dossier.gb.manufacturerCode || dossier.productCode.slice(-4) || "GBVC",
+          maker: dossier.gb.newLicensee || "--",
+          version: dossier.gb.version,
+          bytes: carryRom.length,
+          checksumOk: dossier.gb.checksumOk,
+          embedName: `rom.${dossier.system}`,
+          iconRgba: dossier.iconRgba,
+        };
+      }
     }
     if (loaded?.kind === "gba") {
       const header = readGbaHeader(loaded.rom);
@@ -185,28 +203,31 @@ export function KgbApp() {
     ingest(sample.slice().buffer, "sample-kgb.cia");
   }
 
+  function dossierStem(d: Dossier): string {
+    const title = d.gba?.title || d.gb?.title || d.smdh?.short || "untitled";
+    const code = d.gba?.gameCode || d.gb?.manufacturerCode || d.productCode || "----";
+    return romDownloadNameForSystem(title, code, d.system).replace(/\.(gba|gb|gbc)$/, "");
+  }
+
   function saveRom() {
     if (!dossier || !ciaRom) return;
-    downloadBlob(bytesToBlob(ciaRom), romDownloadName(dossier.gba.title, dossier.gba.gameCode));
+    downloadBlob(bytesToBlob(ciaRom), `${dossierStem(dossier)}.${dossier.system}`);
   }
 
   function saveJson() {
     if (!dossier || !ciaRom) return;
     const body = caaJson(dossier, trim && trimmedCount > 0, ciaRom.length);
-    const stem = romDownloadName(dossier.gba.title, dossier.gba.gameCode).replace(/\.gba$/, "");
-    downloadBlob(new Blob([body], { type: "application/json" }), `${stem}.caa.json`);
+    downloadBlob(new Blob([body], { type: "application/json" }), `${dossierStem(dossier)}.caa.json`);
   }
 
   function saveFooter() {
-    if (!dossier) return;
-    const stem = romDownloadName(dossier.gba.title, dossier.gba.gameCode).replace(/\.gba$/, "");
-    downloadBlob(bytesToBlob(dossier.caa.footer), `${stem}.caa.bin`);
+    if (!dossier?.caa) return;
+    downloadBlob(bytesToBlob(dossier.caa.footer), `${dossierStem(dossier)}.caa.bin`);
   }
 
   async function saveIcon() {
     if (!dossier?.iconRgba) return;
-    const stem = romDownloadName(dossier.gba.title, dossier.gba.gameCode).replace(/\.gba$/, "");
-    downloadBlob(await rgbaToPng(dossier.iconRgba, 48), `${stem}.png`);
+    downloadBlob(await rgbaToPng(dossier.iconRgba, 48), `${dossierStem(dossier)}.png`);
   }
 
   function saveNds() {

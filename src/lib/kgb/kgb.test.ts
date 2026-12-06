@@ -21,6 +21,8 @@ test("synthetic CIA round-trips to the planted ROM", () => {
   const rom = buildSyntheticRom();
   assert.deepEqual(dossier.rom, rom);
   assert.equal(dossier.preambleBytes, 0x2000);
+  assert.ok(dossier.gba);
+  assert.ok(dossier.caa);
   assert.equal(dossier.gba.gameCode, "KGBE");
   assert.equal(dossier.gba.title, "KGB DOSSIER");
   assert.equal(dossier.gba.checksumOk, true);
@@ -75,6 +77,8 @@ test("TypeScript parses a Python synthetic CIA", () => {
     execFileSync("python3", [KGB_PY, "--synth", ciaPath]);
     const buf = readFileSync(ciaPath);
     const dossier = parseCia(Uint8Array.from(buf).buffer, "py.cia");
+    assert.ok(dossier.gba);
+    assert.ok(dossier.caa);
     assert.equal(dossier.gba.gameCode, "KGBE");
     assert.equal(dossier.preambleBytes, 0x2000);
     assert.equal(dossier.caa.save.rtc, true);
