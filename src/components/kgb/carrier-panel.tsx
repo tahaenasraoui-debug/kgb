@@ -49,7 +49,7 @@ export function CarrierPanel({
   const embedName = label.embedName || "rom.gba";
 
   return (
-    <section className="window p-4">
+    <section className="window min-w-0 p-4">
       <div className="flex flex-col gap-4">
         <div>
           <h2 className="text-lg font-extrabold">Pack DS title card</h2>

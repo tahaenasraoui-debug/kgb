@@ -18,7 +18,7 @@ Files stay in your browser (or local terminal). Nothing is uploaded, and no exte
 
 ## Features
 
-- **Zero-upload Web Worker pipeline + Batch queue:** Drop one or many `.cia`, `.cxi`, `.gba`, `.gb`, `.gbc`, or `.nds` files—or try the built-in **Try GBA .cia** and **Try GB .cia** synthetic injectors immediately.
+- **Zero-upload Web Worker pipeline + Batch queue:** Drop one or many `.cia`, `.cxi`, `.gba`, `.gb`, `.gbc`, or `.nds` files, or try the built-in **Try GBA .cia** and **Try GB .cia** synthetic injectors immediately.
 - **GBA VC (`AGB_FIRM`) CIA/CXI extraction:** Parses decrypted (`NoCrypto`) injects, strips boot preambles, decompresses BLZ `.code`, decodes the `0x360`-byte `.CAA` footer (save chip, RTC flag, LCD ghosting, sleep combo, and video LUT), trims optional trailing `0xFF` padding, and exports `.gba`, 48x48 SMDH PNG icons, `.caa.json`, and `.caa.bin`.
 - **GB & GBC VC RomFS extraction:** Parses 3DS IVFC Level-3 RomFS metadata (with raw signature scan fallback) to extract bank-exact `.gb` and `.gbc` ROMs alongside SMDH icons and headers.
 - **Preservation Digests:** Computes `CRC32`, `MD5`, `SHA-1`, and `SHA-256` digests in-browser and in CLI for No-Intro / preservation verification.

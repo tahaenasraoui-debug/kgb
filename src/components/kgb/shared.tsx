@@ -36,10 +36,10 @@ export function TabButton({
 
 export function Stat({ label, value, detail }: { label: string; value: string; detail: string }) {
   return (
-    <div className="rounded-lg bg-line-lite px-3 py-3">
+    <div className="min-w-0 rounded-lg bg-line-lite px-3 py-3">
       <p className="text-xs font-bold text-muted">{label}</p>
-      <p className="mt-1 text-sm font-extrabold leading-snug">{value}</p>
-      <p className="mt-1 text-xs font-semibold text-line-deep">{detail}</p>
+      <p className="mt-1 break-words text-sm font-extrabold leading-snug">{value}</p>
+      <p className="mt-1 break-words text-xs font-semibold text-line-deep">{detail}</p>
     </div>
   );
 }
@@ -141,19 +141,19 @@ export function HashPanel({
   ];
 
   return (
-    <div className="mt-4 rounded-xl bg-line-lite p-3">
+    <div className="mt-4 min-w-0 overflow-hidden rounded-xl bg-line-lite p-3">
       <p className="text-xs font-extrabold text-line-deep">{label}</p>
-      <div className="mt-2 flex flex-col gap-1.5">
+      <div className="mt-2 flex min-w-0 flex-col gap-1.5">
         {rows.map(({ key, name }) => {
           const val = hashes?.[key] ?? "";
           const done = copiedKey === key;
           return (
             <div
               key={key}
-              className="flex items-center justify-between gap-2 rounded-lg bg-field px-2.5 py-1.5"
+              className="grid min-w-0 grid-cols-[4rem_minmax(0,1fr)_auto] items-center gap-2 rounded-lg bg-field px-2.5 py-1.5"
             >
-              <span className="w-16 shrink-0 text-xs font-extrabold text-muted">{name}</span>
-              <code className="min-w-0 flex-1 truncate font-mono text-xs font-semibold tabular-nums text-ink">
+              <span className="text-xs font-extrabold text-muted">{name}</span>
+              <code className="block min-w-0 truncate font-mono text-xs font-semibold tabular-nums text-ink">
                 {val || "Computing..."}
               </code>
               <button

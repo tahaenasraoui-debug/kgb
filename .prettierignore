@@ -15,3 +15,4 @@ kgb.zip
 CHANGELOG.md
 docs
 *.md
+src/routeTree.gen.ts

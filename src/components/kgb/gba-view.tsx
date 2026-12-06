@@ -33,7 +33,7 @@ export function GbaView({
     (system === "gbc" ? "GBC" : system === "gb" ? "DMG" : "----");
 
   return (
-    <section className="window p-4">
+    <section className="window min-w-0 p-4">
       <div className="flex flex-wrap items-center gap-2">
         <p className="truncate text-xs font-bold text-muted">{fileName}</p>
         <span className="rounded-md bg-gold px-2 py-0.5 font-mono text-xs font-extrabold text-ink uppercase">

@@ -496,7 +496,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-3 rounded-xl bg-bezel-deep/75 p-3">
+          <div className="mt-4 grid grid-cols-2 items-center gap-3 rounded-xl bg-bezel-deep/75 p-3 sm:grid-cols-[1fr_auto_1fr]">
             <div className="flex flex-col items-start gap-2">
               {system === "gba" && (
                 <TouchPadButton
@@ -510,30 +510,30 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Up", code: "ArrowUp", key: "ArrowUp" }}
-                  className="flex size-11 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep"
+                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
                 >
                   U
                 </TouchPadButton>
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Left", code: "ArrowLeft", key: "ArrowLeft" }}
-                  className="flex size-11 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep"
+                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
                 >
                   L
                 </TouchPadButton>
-                <span className="flex size-11 items-center justify-center rounded-md bg-bezel text-[10px] font-bold text-line-lite">
+                <span className="flex size-10 items-center justify-center rounded-md bg-bezel text-[10px] font-bold text-line-lite sm:size-11">
                   PAD
                 </span>
                 <TouchPadButton
                   keyDef={{ label: "Right", code: "ArrowRight", key: "ArrowRight" }}
-                  className="flex size-11 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep"
+                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
                 >
                   R
                 </TouchPadButton>
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Down", code: "ArrowDown", key: "ArrowDown" }}
-                  className="flex size-11 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep"
+                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
                 >
                   D
                 </TouchPadButton>
@@ -541,16 +541,16 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               </div>
             </div>
 
-            <div className="flex flex-col items-center gap-2 sm:flex-row">
+            <div className="order-last col-span-2 flex items-center justify-center gap-3 sm:order-none sm:col-span-1">
               <TouchPadButton
                 keyDef={{ label: "Select", code: "ShiftRight", key: "Shift" }}
-                className="min-h-11 rounded-full border-2 border-line bg-field px-3 text-xs font-extrabold text-line-deep"
+                className="min-h-11 rounded-full border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
               >
                 Select
               </TouchPadButton>
               <TouchPadButton
                 keyDef={{ label: "Start", code: "Enter", key: "Enter" }}
-                className="min-h-11 rounded-full border-2 border-line bg-field px-3 text-xs font-extrabold text-line-deep"
+                className="min-h-11 rounded-full border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
               >
                 Start
               </TouchPadButton>

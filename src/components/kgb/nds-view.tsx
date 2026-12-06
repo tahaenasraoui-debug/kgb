@@ -62,9 +62,9 @@ export function NdsView({
     (bannerTitleDraft.trim().length > 0 && bannerTitleDraft.trim() !== info.bannerTitle);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(19rem,0.9fr)] lg:items-start">
-      <div className="flex flex-col gap-4">
-        <section className="window p-4">
+    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(19rem,0.9fr)] lg:items-start">
+      <div className="flex min-w-0 flex-col gap-4">
+        <section className="window min-w-0 p-4">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
             <IconPlate rgba={info.iconRgba} size={32} empty="No icon" tone={tone} />
             <div className="min-w-0 flex-1">

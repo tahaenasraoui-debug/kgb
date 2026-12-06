@@ -88,7 +88,7 @@ export function CiaView({
     : dossier.romfsPath || dossier.romSource;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-4">
       {dossier.encrypted && (
         <p className="window px-4 py-3 text-sm font-bold text-red">
           This CIA looks encrypted (NoCrypto clear). Decrypt with GodMode9 if the ROM bytes are
@@ -96,7 +96,7 @@ export function CiaView({
         </p>
       )}
 
-      <section className="window p-4">
+      <section className="window min-w-0 p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <IconPlate rgba={dossier.iconRgba} size={48} empty="No icon" />
           <div className="min-w-0 flex-1">
@@ -128,7 +128,7 @@ export function CiaView({
         </div>
       </section>
 
-      <section className="window p-4">
+      <section className="window min-w-0 p-4">
         {dossier.system === "gba" && (
           <label className="flex min-h-11 items-start gap-3 text-sm font-bold">
             <input

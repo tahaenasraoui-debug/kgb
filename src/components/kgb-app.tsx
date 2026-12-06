@@ -674,7 +674,7 @@ export function KgbApp() {
         </div>
       </header>
 
-      <main className="mx-auto flex max-w-5xl flex-col gap-4 px-4 py-5 sm:px-6">
+      <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-5 sm:px-6">
         <section
           className={"window px-4 py-5 sm:px-5 " + (dragOver ? "ring-4 ring-gold" : "")}
           onDragOver={(event) => {
@@ -695,7 +695,7 @@ export function KgbApp() {
                 All binary parsing, hashing, and mGBA WebAssembly emulation run on your device.
               </p>
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex shrink-0 flex-wrap gap-2">
               <button
                 type="button"
                 className="btn btn-primary"
@@ -861,7 +861,7 @@ export function KgbApp() {
         )}
 
         {tab === "cli" ? (
-          <div id="panel-cli" role="tabpanel" aria-labelledby="tab-cli">
+          <div id="panel-cli" role="tabpanel" aria-labelledby="tab-cli" className="min-w-0">
             <CliPanel
               script={script}
               copied={copied}
@@ -878,7 +878,7 @@ export function KgbApp() {
             />
           </div>
         ) : tab === "play" && playable ? (
-          <div id="panel-play" role="tabpanel" aria-labelledby="tab-play">
+          <div id="panel-play" role="tabpanel" aria-labelledby="tab-play" className="min-w-0">
             <EmulatorPlayer
               rom={playable.rom}
               title={playable.title}
@@ -891,7 +891,7 @@ export function KgbApp() {
             id="panel-dossier"
             role="tabpanel"
             aria-labelledby="tab-dossier"
-            className="flex flex-col gap-4"
+            className="flex min-w-0 flex-col gap-4"
           >
             {error && (
               <section className="window p-4" role="alert">
@@ -978,8 +978,8 @@ export function KgbApp() {
             )}
 
             {loaded && loaded.kind !== "nds" && (
-              <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:items-start">
-                <div className="flex flex-col gap-4">
+              <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:items-start">
+                <div className="flex min-w-0 flex-col gap-4">
                   {dossier && ciaRom && (
                     <CiaView
                       dossier={dossier}
