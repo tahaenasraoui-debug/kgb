@@ -17,7 +17,14 @@ import { KgbError, type Dossier, type GbaHeader } from "./types.ts";
 export type InspectResult =
   | { kind: "cia"; dossier: Dossier; hashes: RomHashes }
   | { kind: "gba"; fileName: string; rom: Uint8Array; header: GbaHeader; hashes: RomHashes }
-  | { kind: "gb"; fileName: string; system: "gb" | "gbc"; rom: Uint8Array; header: GbHeader; hashes: RomHashes }
+  | {
+      kind: "gb";
+      fileName: string;
+      system: "gb" | "gbc";
+      rom: Uint8Array;
+      header: GbHeader;
+      hashes: RomHashes;
+    }
   | { kind: "nds"; info: NdsInfo; rom: Uint8Array; hashes: RomHashes | null };
 
 export type WorkerRequest =
@@ -28,7 +35,14 @@ export type WorkerRequest =
 export type WorkerResponse =
   | { id: number; ok: true; action: "inspect"; result: InspectResult }
   | { id: number; ok: true; action: "pack-nds"; rom: Uint8Array }
-  | { id: number; ok: true; action: "patch-nds"; info: NdsInfo; rom: Uint8Array; hashes: RomHashes | null }
+  | {
+      id: number;
+      ok: true;
+      action: "patch-nds";
+      info: NdsInfo;
+      rom: Uint8Array;
+      hashes: RomHashes | null;
+    }
   | { id: number; ok: false; error: string; warnings: string[] };
 
 function extOf(name: string): string {
@@ -42,7 +56,13 @@ export async function inspectBuffer(buffer: ArrayBuffer, fileName: string): Prom
   if (
     ext === "nds" ||
     ext === "srl" ||
-    (ext !== "cia" && ext !== "cxi" && ext !== "gba" && ext !== "agb" && ext !== "gb" && ext !== "gbc" && isNdsRom(bytes))
+    (ext !== "cia" &&
+      ext !== "cxi" &&
+      ext !== "gba" &&
+      ext !== "agb" &&
+      ext !== "gb" &&
+      ext !== "gbc" &&
+      isNdsRom(bytes))
   ) {
     const info = parseNds(buffer, fileName);
     const embedded = info.gba?.rom ?? info.embeddedGb?.rom ?? null;
@@ -50,8 +70,14 @@ export async function inspectBuffer(buffer: ArrayBuffer, fileName: string): Prom
     return { kind: "nds", info, rom: bytes, hashes };
   }
 
-  if (ext === "gb" || ext === "gbc" || ext === "sgb" || (ext !== "cia" && ext !== "cxi" && ext !== "gba" && ext !== "agb" && looksLikeGb(bytes))) {
-    if (bytes.length < 0x150) throw new KgbError("That file is too small to be a Game Boy cartridge.");
+  if (
+    ext === "gb" ||
+    ext === "gbc" ||
+    ext === "sgb" ||
+    (ext !== "cia" && ext !== "cxi" && ext !== "gba" && ext !== "agb" && looksLikeGb(bytes))
+  ) {
+    if (bytes.length < 0x150)
+      throw new KgbError("That file is too small to be a Game Boy cartridge.");
     const header = readGbHeader(bytes, 0x100);
     const system = ext === "gbc" || header.cgbSupported ? "gbc" : "gb";
     const hashes = await computeRomHashes(bytes);
@@ -98,7 +124,11 @@ export async function handleWorkerRequest(req: WorkerRequest): Promise<WorkerRes
   }
 }
 
-if (typeof window === "undefined" && typeof self !== "undefined" && typeof (self as unknown as { postMessage?: unknown }).postMessage === "function") {
+if (
+  typeof window === "undefined" &&
+  typeof self !== "undefined" &&
+  typeof (self as unknown as { postMessage?: unknown }).postMessage === "function"
+) {
   self.onmessage = (event: MessageEvent<WorkerRequest>) => {
     void handleWorkerRequest(event.data).then((response) => {
       (self as unknown as { postMessage(msg: WorkerResponse): void }).postMessage(response);

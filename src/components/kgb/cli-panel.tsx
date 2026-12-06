@@ -1,11 +1,20 @@
-export function CliPanel({ script, copied, onCopy }: { script: string; copied: boolean; onCopy: () => void }) {
+export function CliPanel({
+  script,
+  copied,
+  onCopy,
+}: {
+  script: string;
+  copied: boolean;
+  onCopy: () => void;
+}) {
   return (
     <section className="window overflow-hidden">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b-4 border-line-lite px-4 py-3">
         <div>
           <h2 className="font-extrabold">kgb.py</h2>
           <p className="text-xs font-semibold text-muted">
-            Zero-dependency Python 3 CLI for GBA/GB/GBC CIAs, NDS extraction, DS carrier packing, and batch folders.
+            Zero-dependency Python 3 CLI for GBA/GB/GBC CIAs, NDS extraction, DS carrier packing,
+            and batch folders.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

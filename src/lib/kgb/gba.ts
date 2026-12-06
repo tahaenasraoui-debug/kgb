@@ -3,7 +3,22 @@ import type { CaaFooter, GbaHeader } from "./types.ts";
 
 /** First 16 bytes of the mandatory GBA Nintendo logo at header+0x04. */
 export const GBA_LOGO_16 = Uint8Array.of(
-  0x24, 0xff, 0xae, 0x51, 0x69, 0x9a, 0xa2, 0x21, 0x3d, 0x84, 0x82, 0x0a, 0x84, 0xe4, 0x09, 0xad,
+  0x24,
+  0xff,
+  0xae,
+  0x51,
+  0x69,
+  0x9a,
+  0xa2,
+  0x21,
+  0x3d,
+  0x84,
+  0x82,
+  0x0a,
+  0x84,
+  0xe4,
+  0x09,
+  0xad,
 );
 
 export function gbaHeaderChecksum(header: Uint8Array): number {
@@ -40,11 +55,7 @@ export function findRomStart(code: Uint8Array): number | null {
 
 function u32(code: Uint8Array, off: number): number {
   return (
-    (code[off]! |
-      (code[off + 1]! << 8) |
-      (code[off + 2]! << 16) |
-      (code[off + 3]! << 24)) >>>
-    0
+    (code[off]! | (code[off + 1]! << 8) | (code[off + 2]! << 16) | (code[off + 3]! << 24)) >>> 0
   );
 }
 
@@ -77,8 +88,7 @@ export function findCaaFooter(code: Uint8Array): FooterHit | null {
 }
 
 export function readGbaHeader(rom: Uint8Array): GbaHeader {
-  const logoOk =
-    rom.length >= 0x14 && GBA_LOGO_16.every((b, i) => rom[0x04 + i] === b);
+  const logoOk = rom.length >= 0x14 && GBA_LOGO_16.every((b, i) => rom[0x04 + i] === b);
   const checksum = rom.length >= 0xbe ? gbaHeaderChecksum(rom) : 0;
   return {
     title: rom.length >= 0xac ? asciiField(rom, 0xa0, 12) : "",
@@ -110,7 +120,12 @@ export function readCaa(code: Uint8Array, start: number, trustedMagic: boolean):
     version: u32(footer, 0x354),
     descriptorOffset: u32(footer, 0x358),
     descriptorCountShifted: u32(footer, 0x35c),
-    magicOk: trustedMagic && footer[0x350] === 0x2e && footer[0x351] === 0x43 && footer[0x352] === 0x41 && footer[0x353] === 0x41,
+    magicOk:
+      trustedMagic &&
+      footer[0x350] === 0x2e &&
+      footer[0x351] === 0x43 &&
+      footer[0x352] === 0x41 &&
+      footer[0x353] === 0x41,
     footer,
   };
 }

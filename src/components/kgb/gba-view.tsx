@@ -46,13 +46,37 @@ export function GbaView({
       {gba ? (
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
           <Stat label="Size" value={formatBytes(rom.length)} detail={hex(rom.length)} />
-          <Stat label="Header" value={gba.checksumOk ? "OK" : "Bad checksum"} detail={`Maker ${gba.maker || "--"}`} />
-          <Stat label="Logo" value={gba.logoOk ? "Present" : "Missing"} detail={gba.logoOk ? "Looks like a GBA ROM" : "Still packable"} />
+          <Stat
+            label="Header"
+            value={gba.checksumOk ? "OK" : "Bad checksum"}
+            detail={`Maker ${gba.maker || "--"}`}
+          />
+          <Stat
+            label="Logo"
+            value={gba.logoOk ? "Present" : "Missing"}
+            detail={gba.logoOk ? "Looks like a GBA ROM" : "Still packable"}
+          />
         </div>
       ) : gbHeader ? (
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          <Stat label="Size" value={formatBytes(rom.length)} detail={gbHeader.cgbOnly ? "CGB only" : gbHeader.cgbSupported ? "Dual GB / GBC" : "Original GB"} />
-          <Stat label="Mapper" value={gbHeader.cartridgeTypeName} detail={gbHeader.ramSizeBytes > 0 ? `RAM ${formatBytes(gbHeader.ramSizeBytes)}` : "No RAM"} />
+          <Stat
+            label="Size"
+            value={formatBytes(rom.length)}
+            detail={
+              gbHeader.cgbOnly
+                ? "CGB only"
+                : gbHeader.cgbSupported
+                  ? "Dual GB / GBC"
+                  : "Original GB"
+            }
+          />
+          <Stat
+            label="Mapper"
+            value={gbHeader.cartridgeTypeName}
+            detail={
+              gbHeader.ramSizeBytes > 0 ? `RAM ${formatBytes(gbHeader.ramSizeBytes)}` : "No RAM"
+            }
+          />
           <Stat
             label="Checksums"
             value={gbHeader.checksumOk ? "Header OK" : "Bad header"}

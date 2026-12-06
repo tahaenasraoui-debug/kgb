@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileArchive, Gamepad2, Layers, ShieldCheck, Sparkles, Terminal, TriangleAlert, Upload, X } from "lucide-react";
+import {
+  Download,
+  FileArchive,
+  Gamepad2,
+  Layers,
+  ShieldCheck,
+  Sparkles,
+  Terminal,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react";
 import { CarrierPanel } from "@/components/kgb/carrier-panel";
 import { CiaView } from "@/components/kgb/cia-view";
 import { CliPanel } from "@/components/kgb/cli-panel";
@@ -8,7 +19,12 @@ import { bytesToBlob, downloadBlob, readImageFile, rgbaToPng } from "@/component
 import { GbaView } from "@/components/kgb/gba-view";
 import { NdsView } from "@/components/kgb/nds-view";
 import { TabButton } from "@/components/kgb/shared";
-import { caaJson, ndsDownloadName, romDownloadNameForSystem, trimTrailingFf } from "@/lib/kgb/format";
+import {
+  caaJson,
+  ndsDownloadName,
+  romDownloadNameForSystem,
+  trimTrailingFf,
+} from "@/lib/kgb/format";
 import type { GbHeader } from "@/lib/kgb/gb";
 import { readGbaHeader } from "@/lib/kgb/gba";
 import { computeRomHashes, type RomHashes } from "@/lib/kgb/hash";
@@ -30,7 +46,14 @@ type Tab = "dossier" | "play" | "cli";
 type Loaded =
   | { kind: "cia"; dossier: Dossier; hashes: RomHashes }
   | { kind: "gba"; fileName: string; rom: Uint8Array; hashes: RomHashes }
-  | { kind: "gb"; fileName: string; system: "gb" | "gbc"; rom: Uint8Array; header: GbHeader; hashes: RomHashes }
+  | {
+      kind: "gb";
+      fileName: string;
+      system: "gb" | "gbc";
+      rom: Uint8Array;
+      header: GbHeader;
+      hashes: RomHashes;
+    }
   | { kind: "nds"; info: NdsInfo; rom: Uint8Array; hashes: RomHashes | null };
 
 type QueueItem = {
@@ -110,16 +133,35 @@ export function KgbApp() {
     return loaded.hashes;
   }, [loaded, trim, trimmedHashes]);
 
-  const playable = useMemo<{ rom: Uint8Array; title: string; system: RomSystem; hint: string } | null>(() => {
+  const playable = useMemo<{
+    rom: Uint8Array;
+    title: string;
+    system: RomSystem;
+    hint: string;
+  } | null>(() => {
     if (!loaded) return null;
     if (loaded.kind === "cia") {
       const rom = ciaRom ?? loaded.dossier.rom;
-      const title = loaded.dossier.smdh?.short || loaded.dossier.gba?.title || loaded.dossier.gb?.title || loaded.dossier.fileName;
-      return { rom, title, system: loaded.dossier.system, hint: loaded.dossier.titleId || loaded.dossier.fileName };
+      const title =
+        loaded.dossier.smdh?.short ||
+        loaded.dossier.gba?.title ||
+        loaded.dossier.gb?.title ||
+        loaded.dossier.fileName;
+      return {
+        rom,
+        title,
+        system: loaded.dossier.system,
+        hint: loaded.dossier.titleId || loaded.dossier.fileName,
+      };
     }
     if (loaded.kind === "gba") {
       const header = readGbaHeader(loaded.rom);
-      return { rom: loaded.rom, title: header.title || loaded.fileName, system: "gba", hint: header.gameCode || loaded.fileName };
+      return {
+        rom: loaded.rom,
+        title: header.title || loaded.fileName,
+        system: "gba",
+        hint: header.gameCode || loaded.fileName,
+      };
     }
     if (loaded.kind === "gb") {
       return {
@@ -141,7 +183,8 @@ export function KgbApp() {
       if (loaded.info.embeddedGb) {
         return {
           rom: loaded.info.embeddedGb.rom,
-          title: loaded.info.embeddedGb.header.title || loaded.info.bannerTitle || loaded.info.title,
+          title:
+            loaded.info.embeddedGb.header.title || loaded.info.bannerTitle || loaded.info.title,
           system: loaded.info.embeddedGb.system,
           hint: loaded.info.gameCode || loaded.info.fileName,
         };
@@ -174,7 +217,8 @@ export function KgbApp() {
           rom,
           label: {
             title: loaded.dossier.smdh?.short || loaded.dossier.gb.title,
-            gameCode: loaded.dossier.gb.manufacturerCode || loaded.dossier.productCode.slice(-4) || "GBVC",
+            gameCode:
+              loaded.dossier.gb.manufacturerCode || loaded.dossier.productCode.slice(-4) || "GBVC",
             maker: loaded.dossier.gb.newLicensee || "01",
             version: loaded.dossier.gb.version,
             bytes: rom.length,
@@ -240,7 +284,10 @@ export function KgbApp() {
     };
   }, [baseCarrier, customCode, customMaker, customTitle]);
 
-  const screens = useMemo(() => (carryLabel ? renderCarrierScreens(carryLabel) : null), [carryLabel]);
+  const screens = useMemo(
+    () => (carryLabel ? renderCarrierScreens(carryLabel) : null),
+    [carryLabel],
+  );
 
   const bannerSource = useMemo(() => {
     if (!headerIcon) return null;
@@ -289,7 +336,13 @@ export function KgbApp() {
             return { id, fileName: name, system: "nds", loaded: result };
           } catch (err) {
             if (err instanceof KgbError) {
-              return { id, fileName: name, system: "err", error: err.message, errorNotes: err.warnings };
+              return {
+                id,
+                fileName: name,
+                system: "err",
+                error: err.message,
+                errorNotes: err.warnings,
+              };
             }
             return {
               id,
@@ -313,7 +366,9 @@ export function KgbApp() {
     async (fileList: FileList | File[]) => {
       const files = Array.from(fileList);
       if (files.length === 0) return;
-      const payloads = await Promise.all(files.map(async (f) => ({ buffer: await f.arrayBuffer(), name: f.name })));
+      const payloads = await Promise.all(
+        files.map(async (f) => ({ buffer: await f.arrayBuffer(), name: f.name })),
+      );
       await ingestBuffers(payloads);
     },
     [ingestBuffers],
@@ -369,7 +424,10 @@ export function KgbApp() {
   function saveJson() {
     if (!dossier || !ciaRom) return;
     const body = caaJson(dossier, trim && trimmedCount > 0, ciaRom.length);
-    downloadBlob(new Blob([body], { type: "application/json" }), `${dossierStem(dossier)}.caa.json`);
+    downloadBlob(
+      new Blob([body], { type: "application/json" }),
+      `${dossierStem(dossier)}.caa.json`,
+    );
   }
 
   function saveFooter() {
@@ -386,11 +444,18 @@ export function KgbApp() {
     if (!loaded || (loaded.kind !== "gba" && loaded.kind !== "gb")) return;
     if (loaded.kind === "gba") {
       const h = readGbaHeader(loaded.rom);
-      downloadBlob(bytesToBlob(loaded.rom), romDownloadNameForSystem(h.title || loaded.fileName, h.gameCode, "gba"));
+      downloadBlob(
+        bytesToBlob(loaded.rom),
+        romDownloadNameForSystem(h.title || loaded.fileName, h.gameCode, "gba"),
+      );
     } else {
       downloadBlob(
         bytesToBlob(loaded.rom),
-        romDownloadNameForSystem(loaded.header.title || loaded.fileName, loaded.header.manufacturerCode, loaded.system),
+        romDownloadNameForSystem(
+          loaded.header.title || loaded.fileName,
+          loaded.header.manufacturerCode,
+          loaded.system,
+        ),
       );
     }
   }
@@ -421,10 +486,16 @@ export function KgbApp() {
     if (loaded?.kind !== "nds") return;
     if (loaded.info.gba) {
       const header = loaded.info.gba.header;
-      downloadBlob(bytesToBlob(loaded.info.gba.rom), romDownloadNameForSystem(header.title, header.gameCode, "gba"));
+      downloadBlob(
+        bytesToBlob(loaded.info.gba.rom),
+        romDownloadNameForSystem(header.title, header.gameCode, "gba"),
+      );
     } else if (loaded.info.embeddedGb) {
       const emb = loaded.info.embeddedGb;
-      downloadBlob(bytesToBlob(emb.rom), romDownloadNameForSystem(emb.header.title, emb.header.manufacturerCode, emb.system));
+      downloadBlob(
+        bytesToBlob(emb.rom),
+        romDownloadNameForSystem(emb.header.title, emb.header.manufacturerCode, emb.system),
+      );
     }
   }
 
@@ -458,7 +529,9 @@ export function KgbApp() {
     if (loaded?.kind !== "nds" || !activeItem) return;
     try {
       const nextTitle =
-        bannerTitleDraft.trim() && bannerTitleDraft.trim() !== loaded.info.bannerTitle ? bannerTitleDraft.trim() : null;
+        bannerTitleDraft.trim() && bannerTitleDraft.trim() !== loaded.info.bannerTitle
+          ? bannerTitleDraft.trim()
+          : null;
       const result = await patchNdsInWorker(loaded.rom, loaded.info.fileName, {
         image: pickedIcon?.image ?? null,
         title: nextTitle,
@@ -495,18 +568,34 @@ export function KgbApp() {
         count++;
       } else if (l.kind === "gba") {
         const h = readGbaHeader(l.rom);
-        downloadBlob(bytesToBlob(l.rom), romDownloadNameForSystem(h.title || l.fileName, h.gameCode, "gba"));
+        downloadBlob(
+          bytesToBlob(l.rom),
+          romDownloadNameForSystem(h.title || l.fileName, h.gameCode, "gba"),
+        );
         count++;
       } else if (l.kind === "gb") {
-        downloadBlob(bytesToBlob(l.rom), romDownloadNameForSystem(l.header.title || l.fileName, l.header.manufacturerCode, l.system));
+        downloadBlob(
+          bytesToBlob(l.rom),
+          romDownloadNameForSystem(
+            l.header.title || l.fileName,
+            l.header.manufacturerCode,
+            l.system,
+          ),
+        );
         count++;
       } else if (l.kind === "nds") {
         if (l.info.gba) {
-          downloadBlob(bytesToBlob(l.info.gba.rom), romDownloadNameForSystem(l.info.gba.header.title, l.info.gba.header.gameCode, "gba"));
+          downloadBlob(
+            bytesToBlob(l.info.gba.rom),
+            romDownloadNameForSystem(l.info.gba.header.title, l.info.gba.header.gameCode, "gba"),
+          );
           count++;
         } else if (l.info.embeddedGb) {
           const e = l.info.embeddedGb;
-          downloadBlob(bytesToBlob(e.rom), romDownloadNameForSystem(e.header.title, e.header.manufacturerCode, e.system));
+          downloadBlob(
+            bytesToBlob(e.rom),
+            romDownloadNameForSystem(e.header.title, e.header.manufacturerCode, e.system),
+          );
           count++;
         }
       }
@@ -533,23 +622,49 @@ export function KgbApp() {
           <div className="window flex max-w-md flex-col items-center gap-2 px-8 py-7 text-center">
             <Upload className="size-9 text-red" />
             <p className="text-xl font-extrabold text-ink">Drop cartridges to inspect</p>
-            <p className="text-sm font-semibold text-muted">Supports .cia, .cxi, .gba, .gb, .gbc, and .nds batch drops.</p>
+            <p className="text-sm font-semibold text-muted">
+              Supports .cia, .cxi, .gba, .gb, .gbc, and .nds batch drops.
+            </p>
           </div>
         </div>
       )}
 
       <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6">
         <div className="flex items-start gap-3">
-          <svg viewBox="0 0 36 36" className="mt-0.5 size-10 shrink-0" role="img" aria-label="KGB cartridge mark">
+          <svg
+            viewBox="0 0 36 36"
+            className="mt-0.5 size-10 shrink-0"
+            role="img"
+            aria-label="KGB cartridge mark"
+          >
             <rect width="36" height="36" rx="9" fill="#3d62b8" />
-            <rect x="7" y="5" width="22" height="26" rx="3.5" fill="#f6d34a" stroke="#24408a" strokeWidth="2.5" />
-            <rect x="10.5" y="8.5" width="15" height="9" rx="1.5" fill="#fffdf6" stroke="#24408a" strokeWidth="1.5" />
+            <rect
+              x="7"
+              y="5"
+              width="22"
+              height="26"
+              rx="3.5"
+              fill="#f6d34a"
+              stroke="#24408a"
+              strokeWidth="2.5"
+            />
+            <rect
+              x="10.5"
+              y="8.5"
+              width="15"
+              height="9"
+              rx="1.5"
+              fill="#fffdf6"
+              stroke="#24408a"
+              strokeWidth="1.5"
+            />
             <rect x="12" y="22" width="12" height="3.5" rx="1.2" fill="#c9352b" />
           </svg>
           <div>
             <h1 className="text-4xl font-extrabold leading-none tracking-tight text-ink">KGB</h1>
             <p className="mt-1.5 max-w-2xl text-base font-semibold leading-snug text-ink">
-              Extract GBA, GB, and GBC ROMs from 3DS CIAs, verify hashes, pack DS title cards, patch DS icons, or play in your browser.
+              Extract GBA, GB, and GBC ROMs from 3DS CIAs, verify hashes, pack DS title cards, patch
+              DS icons, or play in your browser.
             </p>
           </div>
         </div>
@@ -581,7 +696,11 @@ export function KgbApp() {
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary" onClick={() => inputRef.current?.click()}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => inputRef.current?.click()}
+              >
                 <Upload className="size-4" aria-hidden="true" />
                 Choose files
               </button>
@@ -608,7 +727,10 @@ export function KgbApp() {
         </section>
 
         {queue.length > 1 && (
-          <section className="window flex flex-wrap items-center gap-2 px-4 py-3" aria-label="Loaded cartridge queue">
+          <section
+            className="window flex flex-wrap items-center gap-2 px-4 py-3"
+            aria-label="Loaded cartridge queue"
+          >
             <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-line-deep">
               <Layers className="size-4" aria-hidden="true" />
               Batch ({queue.length})
@@ -621,7 +743,9 @@ export function KgbApp() {
                     key={item.id}
                     className={
                       "inline-flex items-center gap-1 rounded-lg border-2 pl-2.5 pr-1 text-xs font-extrabold " +
-                      (isSelected ? "border-line bg-gold text-ink" : "border-line/40 bg-line-lite text-line-deep")
+                      (isSelected
+                        ? "border-line bg-gold text-ink"
+                        : "border-line/40 bg-line-lite text-line-deep")
                     }
                   >
                     <button
@@ -648,7 +772,11 @@ export function KgbApp() {
                 );
               })}
             </div>
-            <button type="button" onClick={downloadAllRoms} className="btn btn-ghost min-h-9 px-3 py-1 text-xs">
+            <button
+              type="button"
+              onClick={downloadAllRoms}
+              className="btn btn-ghost min-h-9 px-3 py-1 text-xs"
+            >
               <Download className="size-3.5" aria-hidden="true" />
               Download all ROMs
             </button>
@@ -656,8 +784,17 @@ export function KgbApp() {
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="Workbench views">
-            <TabButton active={tab === "dossier"} id="tab-dossier" controls="panel-dossier" onClick={() => setTab("dossier")}>
+          <div
+            className="flex flex-wrap items-center gap-2"
+            role="tablist"
+            aria-label="Workbench views"
+          >
+            <TabButton
+              active={tab === "dossier"}
+              id="tab-dossier"
+              controls="panel-dossier"
+              onClick={() => setTab("dossier")}
+            >
               Inspect
             </TabButton>
             <TabButton
@@ -670,7 +807,12 @@ export function KgbApp() {
               <Gamepad2 className="size-4" aria-hidden="true" />
               Play
             </TabButton>
-            <TabButton active={tab === "cli"} id="tab-cli" controls="panel-cli" onClick={() => setTab("cli")}>
+            <TabButton
+              active={tab === "cli"}
+              id="tab-cli"
+              controls="panel-cli"
+              onClick={() => setTab("cli")}
+            >
               <Terminal className="size-4" aria-hidden="true" />
               CLI
             </TabButton>
@@ -678,7 +820,11 @@ export function KgbApp() {
 
           <div className="ml-auto flex items-center gap-3">
             {toast && (
-              <span className="rounded-lg border-2 border-line bg-gold px-3 py-1 text-xs font-extrabold text-ink" role="status" aria-live="polite">
+              <span
+                className="rounded-lg border-2 border-line bg-gold px-3 py-1 text-xs font-extrabold text-ink"
+                role="status"
+                aria-live="polite"
+              >
                 {toast}
               </span>
             )}
@@ -733,10 +879,20 @@ export function KgbApp() {
           </div>
         ) : tab === "play" && playable ? (
           <div id="panel-play" role="tabpanel" aria-labelledby="tab-play">
-            <EmulatorPlayer rom={playable.rom} title={playable.title} system={playable.system} namespaceHint={playable.hint} />
+            <EmulatorPlayer
+              rom={playable.rom}
+              title={playable.title}
+              system={playable.system}
+              namespaceHint={playable.hint}
+            />
           </div>
         ) : (
-          <div id="panel-dossier" role="tabpanel" aria-labelledby="tab-dossier" className="flex flex-col gap-4">
+          <div
+            id="panel-dossier"
+            role="tabpanel"
+            aria-labelledby="tab-dossier"
+            className="flex flex-col gap-4"
+          >
             {error && (
               <section className="window p-4" role="alert">
                 <div className="flex items-start gap-3">
@@ -762,30 +918,38 @@ export function KgbApp() {
                   <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
                     <FileArchive className="size-5" aria-hidden="true" />
                   </div>
-                  <h3 className="text-base font-extrabold text-line-deep">CIA &amp; CXI extraction</h3>
+                  <h3 className="text-base font-extrabold text-line-deep">
+                    CIA &amp; CXI extraction
+                  </h3>
                   <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Decompresses BLZ <code className="font-mono">.code</code> for GBA VC (<code className="font-mono">.CAA</code> save &amp; LUT
-                    config) and reads IVFC Level 3 RomFS for GB/GBC VC injects.
+                    Decompresses BLZ <code className="font-mono">.code</code> for GBA VC (
+                    <code className="font-mono">.CAA</code> save &amp; LUT config) and reads IVFC
+                    Level 3 RomFS for GB/GBC VC injects.
                   </p>
                 </article>
                 <article className="window flex flex-col gap-2.5 p-4">
                   <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
                     <Sparkles className="size-5" aria-hidden="true" />
                   </div>
-                  <h3 className="text-base font-extrabold text-line-deep">DS Title Cards &amp; Icons</h3>
+                  <h3 className="text-base font-extrabold text-line-deep">
+                    DS Title Cards &amp; Icons
+                  </h3>
                   <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Packs handheld ROMs into dual-screen <code className="font-mono">.nds</code> carriers, explores NitroFS files, and patches
-                    32x32 4bpp icons (including DSi <code className="font-mono">0x0103</code> banners).
+                    Packs handheld ROMs into dual-screen <code className="font-mono">.nds</code>{" "}
+                    carriers, explores NitroFS files, and patches 32x32 4bpp icons (including DSi{" "}
+                    <code className="font-mono">0x0103</code> banners).
                   </p>
                 </article>
                 <article className="window flex flex-col gap-2.5 p-4">
                   <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
                     <Gamepad2 className="size-5" aria-hidden="true" />
                   </div>
-                  <h3 className="text-base font-extrabold text-line-deep">Verify &amp; Play locally</h3>
+                  <h3 className="text-base font-extrabold text-line-deep">
+                    Verify &amp; Play locally
+                  </h3>
                   <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Computes CRC32, MD5, SHA-1, and SHA-256 preservation digests and boots extracted ROMs immediately in mGBA WASM with
-                    OPFS save states.
+                    Computes CRC32, MD5, SHA-1, and SHA-256 preservation digests and boots extracted
+                    ROMs immediately in mGBA WASM with OPFS save states.
                   </p>
                 </article>
               </section>
@@ -802,7 +966,9 @@ export function KgbApp() {
                 onIcon={() => void saveBannerIcon()}
                 onExtractFile={extractSingleNitroFile}
                 pickedName={pickedIcon?.name ?? null}
-                pickedPreview={pickedIcon ? previewHeaderIcon(loaded.info.gameCode, pickedIcon.image) : null}
+                pickedPreview={
+                  pickedIcon ? previewHeaderIcon(loaded.info.gameCode, pickedIcon.image) : null
+                }
                 iconNote={iconNote}
                 onPick={onPickIcon}
                 onClearPick={() => setPickedIcon(null)}

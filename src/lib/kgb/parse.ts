@@ -72,12 +72,16 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
 
   const titleLo = u32(view, ncch + 0x118);
   const titleHi = u32(view, ncch + 0x11c);
-  const titleId = titleHi.toString(16).toUpperCase().padStart(8, "0") + titleLo.toString(16).toUpperCase().padStart(8, "0");
+  const titleId =
+    titleHi.toString(16).toUpperCase().padStart(8, "0") +
+    titleLo.toString(16).toUpperCase().padStart(8, "0");
   const productCode = asciiField(data, ncch + 0x150, 16);
   const noCrypto = (data[ncch + 0x18f]! & 0x04) !== 0;
   const encrypted = !noCrypto;
   if (encrypted) {
-    warnings.push("NCCH flags[7] NoCrypto is clear. The content is probably still AES-encrypted; decrypt with GodMode9 first.");
+    warnings.push(
+      "NCCH flags[7] NoCrypto is clear. The content is probably still AES-encrypted; decrypt with GodMode9 first.",
+    );
   }
 
   const exefsMedia = u32(view, ncch + 0x1a0);
@@ -114,7 +118,10 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
       }
     }
   } else if (romfsMedia === 0) {
-    throw new KgbError("ExeFS and RomFS offsets are both missing or point outside the file.", warnings);
+    throw new KgbError(
+      "ExeFS and RomFS offsets are both missing or point outside the file.",
+      warnings,
+    );
   }
 
   let smdh: Dossier["smdh"] = null;
@@ -144,7 +151,9 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
         warnings.push("ExeFS .code was BLZ-compressed and has been decompressed.");
       } catch (err) {
         const msg = err instanceof Error ? err.message : "BLZ failed";
-        warnings.push(`Compressed-.code flag is set but BLZ failed (${msg}). Scanning the raw bytes.`);
+        warnings.push(
+          `Compressed-.code flag is set but BLZ failed (${msg}). Scanning the raw bytes.`,
+        );
       }
     }
   }
@@ -153,7 +162,8 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
   const romStart = code ? findRomStart(code) : null;
   if (code && romStart !== null) {
     const footerHit = findCaaFooter(code);
-    if (!footerHit) throw new KgbError(".code is too small to contain a 0x360 AGB_FIRM footer.", warnings);
+    if (!footerHit)
+      throw new KgbError(".code is too small to contain a 0x360 AGB_FIRM footer.", warnings);
     if (!footerHit.trustedMagic) {
       warnings.push("'.CAA' magic was not found. Using the last 0x360 bytes as a fallback footer.");
     }
@@ -165,7 +175,12 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
     let romEnd = romStart + caa.romSize;
     let trusted = true;
     const footerStart = footerHit.start;
-    if (!(caa.romSize >= 0xc0 && romEnd <= footerStart && romEnd <= code.length && romEnd > romStart)) {
+    if (!(
+      caa.romSize >= 0xc0 &&
+      romEnd <= footerStart &&
+      romEnd <= code.length &&
+      romEnd > romStart
+    )) {
       trusted = false;
       romEnd = footerStart;
       warnings.push(
@@ -237,7 +252,9 @@ export function parseCia(buffer: ArrayBuffer, fileName = "title.cia"): Dossier {
     if (extracted) {
       const system = extracted.header.cgbSupported ? "gbc" : "gb";
       if (extracted.source === "romfs-scan") {
-        warnings.push("Found GB/GBC ROM by scanning RomFS bytes (IVFC Level 3 file table unavailable).");
+        warnings.push(
+          "Found GB/GBC ROM by scanning RomFS bytes (IVFC Level 3 file table unavailable).",
+        );
       } else if (extracted.path) {
         warnings.push(`Extracted ${system.toUpperCase()} ROM from RomFS (${extracted.path}).`);
       }

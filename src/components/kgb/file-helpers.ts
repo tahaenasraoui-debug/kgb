@@ -24,7 +24,10 @@ export function rgbaToPng(rgba: Uint8ClampedArray, size: number): Promise<Blob> 
   if (!ctx) return Promise.reject(new Error("Canvas is unavailable."));
   ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), size, size), 0, 0);
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encode failed."))), "image/png");
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("PNG encode failed."))),
+      "image/png",
+    );
   });
 }
 

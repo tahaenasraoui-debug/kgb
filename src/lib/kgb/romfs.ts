@@ -1,7 +1,9 @@
 import { findGbRom, matchGbLogo, readGbHeader, verifyGbChecksum, type GbHeader } from "./gb.ts";
 
 function u32(data: Uint8Array, off: number): number {
-  return (data[off]! | (data[off + 1]! << 8) | (data[off + 2]! << 16) | (data[off + 3]! << 24)) >>> 0;
+  return (
+    (data[off]! | (data[off + 1]! << 8) | (data[off + 2]! << 16) | (data[off + 3]! << 24)) >>> 0
+  );
 }
 
 function alignUp(n: number, a: number): number {

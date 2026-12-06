@@ -93,7 +93,14 @@ export function putPixel(buf: Uint8Array, x: number, y: number, color: number) {
   buf[o + 1] = color >> 8;
 }
 
-export function fillRect(buf: Uint8Array, x: number, y: number, w: number, h: number, color: number) {
+export function fillRect(
+  buf: Uint8Array,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  color: number,
+) {
   for (let yy = 0; yy < h; yy++) {
     for (let xx = 0; xx < w; xx++) putPixel(buf, x + xx, y + yy, color);
   }
@@ -214,7 +221,14 @@ export function renderCarrierScreens(label: CarrierLabel): { top: Uint8Array; bo
   drawText(top, label.gameCode || "----", 22, y, frame, 2);
   y += 22;
   drawText(top, `${label.bytes} BYTES`, 22, y, DUST, 1);
-  drawText(top, label.checksumOk ? "HEADER OK" : "HEADER BAD", 22, y + 12, label.checksumOk ? frame : STAMP, 1);
+  drawText(
+    top,
+    label.checksumOk ? "HEADER OK" : "HEADER BAD",
+    22,
+    y + 12,
+    label.checksumOk ? frame : STAMP,
+    1,
+  );
 
   const embedName = label.embedName || "rom.gba";
   const systemBadge = embedName.toLowerCase().endsWith(".gbc")

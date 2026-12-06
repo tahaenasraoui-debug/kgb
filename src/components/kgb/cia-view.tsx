@@ -39,7 +39,10 @@ export function CiaView({
           ["NCCH", hex(dossier.offsets.ncch)],
           ["ExeFS", hex(dossier.offsets.exefs)],
           ["ROM start", hex(dossier.offsets.romStartInCode)],
-          ["ROM in file", dossier.offsets.romInFile !== null ? hex(dossier.offsets.romInFile) : "BLZ compressed"],
+          [
+            "ROM in file",
+            dossier.offsets.romInFile !== null ? hex(dossier.offsets.romInFile) : "BLZ compressed",
+          ],
           [".CAA footer", hex(dossier.offsets.footerInCode)],
           ["Icon", dossier.offsets.iconInFile >= 0 ? hex(dossier.offsets.iconInFile) : "None"],
         ]
@@ -53,7 +56,8 @@ export function CiaView({
         ];
 
   const romTitle = dossier.smdh?.short || dossier.gba?.title || dossier.gb?.title || "Untitled";
-  const romCode = dossier.gba?.gameCode || dossier.gb?.manufacturerCode || dossier.productCode || "----";
+  const romCode =
+    dossier.gba?.gameCode || dossier.gb?.manufacturerCode || dossier.productCode || "----";
   const checksumOk = dossier.gba ? dossier.gba.checksumOk : (dossier.gb?.checksumOk ?? false);
   const saveSummary = dossier.caa
     ? dossier.caa.save.name
@@ -87,7 +91,8 @@ export function CiaView({
     <div className="flex flex-col gap-4">
       {dossier.encrypted && (
         <p className="window px-4 py-3 text-sm font-bold text-red">
-          This CIA looks encrypted (NoCrypto clear). Decrypt with GodMode9 if the ROM bytes are unusable.
+          This CIA looks encrypted (NoCrypto clear). Decrypt with GodMode9 if the ROM bytes are
+          unusable.
         </p>
       )}
 
@@ -103,12 +108,22 @@ export function CiaView({
             </div>
             <h2 className="mt-1 text-2xl font-extrabold leading-tight">{romTitle}</h2>
             <p className="font-mono text-sm font-extrabold text-line">{romCode}</p>
-            <p className="mt-2 text-sm font-semibold text-muted">{dossier.smdh?.publisher || "Publisher unknown"}</p>
+            <p className="mt-2 text-sm font-semibold text-muted">
+              {dossier.smdh?.publisher || "Publisher unknown"}
+            </p>
           </div>
         </div>
         <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          <Stat label="ROM" value={formatBytes(outSize)} detail={checksumOk ? "Header OK" : "Header checksum bad"} />
-          <Stat label={dossier.caa ? "Save" : "Cartridge"} value={saveSummary} detail={saveDetail} />
+          <Stat
+            label="ROM"
+            value={formatBytes(outSize)}
+            detail={checksumOk ? "Header OK" : "Header checksum bad"}
+          />
+          <Stat
+            label={dossier.caa ? "Save" : "Cartridge"}
+            value={saveSummary}
+            detail={saveDetail}
+          />
           <Stat label={extraLabel} value={extraValue} detail={extraDetail} />
         </div>
       </section>
@@ -132,14 +147,22 @@ export function CiaView({
             </span>
           </label>
         )}
-        <div className={(dossier.system === "gba" ? "mt-4 " : "") + "grid grid-cols-1 gap-2 sm:grid-cols-3"}>
+        <div
+          className={
+            (dossier.system === "gba" ? "mt-4 " : "") + "grid grid-cols-1 gap-2 sm:grid-cols-3"
+          }
+        >
           <Action icon={<Download className="size-4" />} onClick={onRom} primary>
             Download .{dossier.system}
           </Action>
           <Action icon={<Play className="size-4" />} onClick={onPlay}>
             Play in browser
           </Action>
-          <Action icon={<Download className="size-4" />} onClick={onIcon} disabled={!dossier.iconRgba}>
+          <Action
+            icon={<Download className="size-4" />}
+            onClick={onIcon}
+            disabled={!dossier.iconRgba}
+          >
             Download icon
           </Action>
         </div>
@@ -152,7 +175,9 @@ export function CiaView({
           {offsets.map(([label, value]) => (
             <div key={label} className="rounded-lg bg-line-lite px-3 py-2">
               <p className="text-xs font-bold text-muted">{label}</p>
-              <p className="font-mono text-sm font-extrabold tabular-nums text-line-deep">{value}</p>
+              <p className="font-mono text-sm font-extrabold tabular-nums text-line-deep">
+                {value}
+              </p>
             </div>
           ))}
         </div>

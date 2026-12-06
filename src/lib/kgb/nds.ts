@@ -17,16 +17,162 @@ import { KgbError, type GbaHeader } from "./types.ts";
 
 /** 156-byte Nintendo logo required at NDS header 0xC0. CRC-16 must be 0xCF56. */
 export const NDS_LOGO = Uint8Array.of(
-  0x24, 0xff, 0xae, 0x51, 0x69, 0x9a, 0xa2, 0x21, 0x3d, 0x84, 0x82, 0x0a, 0x84, 0xe4, 0x09, 0xad,
-  0x11, 0x24, 0x8b, 0x98, 0xc0, 0x81, 0x7f, 0x21, 0xa3, 0x52, 0xbe, 0x19, 0x93, 0x09, 0xce, 0x20,
-  0x10, 0x46, 0x4a, 0x4a, 0xf8, 0x27, 0x31, 0xec, 0x58, 0xc7, 0xe8, 0x33, 0x82, 0xe3, 0xce, 0xbf,
-  0x85, 0xf4, 0xdf, 0x94, 0xce, 0x4b, 0x09, 0xc1, 0x94, 0x56, 0x8a, 0xc0, 0x13, 0x72, 0xa7, 0xfc,
-  0x9f, 0x84, 0x4d, 0x73, 0xa3, 0xca, 0x9a, 0x61, 0x58, 0x97, 0xa3, 0x27, 0xfc, 0x03, 0x98, 0x76,
-  0x23, 0x1d, 0xc7, 0x61, 0x03, 0x04, 0xae, 0x56, 0xbf, 0x38, 0x84, 0x00, 0x40, 0xa7, 0x0e, 0xfd,
-  0xff, 0x52, 0xfe, 0x03, 0x6f, 0x95, 0x30, 0xf1, 0x97, 0xfb, 0xc0, 0x85, 0x60, 0xd6, 0x80, 0x25,
-  0xa9, 0x63, 0xbe, 0x03, 0x01, 0x4e, 0x38, 0xe2, 0xf9, 0xa2, 0x34, 0xff, 0xbb, 0x3e, 0x03, 0x44,
-  0x78, 0x00, 0x90, 0xcb, 0x88, 0x11, 0x3a, 0x94, 0x65, 0xc0, 0x7c, 0x63, 0x87, 0xf0, 0x3c, 0xaf,
-  0xd6, 0x25, 0xe4, 0x8b, 0x38, 0x0a, 0xac, 0x72, 0x21, 0xd4, 0xf8, 0x07,
+  0x24,
+  0xff,
+  0xae,
+  0x51,
+  0x69,
+  0x9a,
+  0xa2,
+  0x21,
+  0x3d,
+  0x84,
+  0x82,
+  0x0a,
+  0x84,
+  0xe4,
+  0x09,
+  0xad,
+  0x11,
+  0x24,
+  0x8b,
+  0x98,
+  0xc0,
+  0x81,
+  0x7f,
+  0x21,
+  0xa3,
+  0x52,
+  0xbe,
+  0x19,
+  0x93,
+  0x09,
+  0xce,
+  0x20,
+  0x10,
+  0x46,
+  0x4a,
+  0x4a,
+  0xf8,
+  0x27,
+  0x31,
+  0xec,
+  0x58,
+  0xc7,
+  0xe8,
+  0x33,
+  0x82,
+  0xe3,
+  0xce,
+  0xbf,
+  0x85,
+  0xf4,
+  0xdf,
+  0x94,
+  0xce,
+  0x4b,
+  0x09,
+  0xc1,
+  0x94,
+  0x56,
+  0x8a,
+  0xc0,
+  0x13,
+  0x72,
+  0xa7,
+  0xfc,
+  0x9f,
+  0x84,
+  0x4d,
+  0x73,
+  0xa3,
+  0xca,
+  0x9a,
+  0x61,
+  0x58,
+  0x97,
+  0xa3,
+  0x27,
+  0xfc,
+  0x03,
+  0x98,
+  0x76,
+  0x23,
+  0x1d,
+  0xc7,
+  0x61,
+  0x03,
+  0x04,
+  0xae,
+  0x56,
+  0xbf,
+  0x38,
+  0x84,
+  0x00,
+  0x40,
+  0xa7,
+  0x0e,
+  0xfd,
+  0xff,
+  0x52,
+  0xfe,
+  0x03,
+  0x6f,
+  0x95,
+  0x30,
+  0xf1,
+  0x97,
+  0xfb,
+  0xc0,
+  0x85,
+  0x60,
+  0xd6,
+  0x80,
+  0x25,
+  0xa9,
+  0x63,
+  0xbe,
+  0x03,
+  0x01,
+  0x4e,
+  0x38,
+  0xe2,
+  0xf9,
+  0xa2,
+  0x34,
+  0xff,
+  0xbb,
+  0x3e,
+  0x03,
+  0x44,
+  0x78,
+  0x00,
+  0x90,
+  0xcb,
+  0x88,
+  0x11,
+  0x3a,
+  0x94,
+  0x65,
+  0xc0,
+  0x7c,
+  0x63,
+  0x87,
+  0xf0,
+  0x3c,
+  0xaf,
+  0xd6,
+  0x25,
+  0xe4,
+  0x8b,
+  0x38,
+  0x0a,
+  0xac,
+  0x72,
+  0x21,
+  0xd4,
+  0xf8,
+  0x07,
 );
 
 export const CARRIER_README =
@@ -157,7 +303,10 @@ type ArmOp =
   | { op: "bx"; rn: number }
   | { op: "label"; name: string };
 
-function encodeArm(ops: ArmOp[], pool: Record<string, number>): { code: Uint8Array; labels: Record<string, number> } {
+function encodeArm(
+  ops: ArmOp[],
+  pool: Record<string, number>,
+): { code: Uint8Array; labels: Record<string, number> } {
   const flat = ops.filter((op) => op.op !== "label");
   const labels: Record<string, number> = {};
   let pc = 0;
@@ -427,12 +576,19 @@ function stampIcon(code: string, badge = "GBA"): Uint8Array {
     }
   };
   paint(badge, badge.length <= 2 ? 10 : 7, 5, 3);
-  const clean = (code || "----").toUpperCase().replace(/[^A-Z0-9]/g, "X").slice(0, 4).padEnd(4, "X");
+  const clean = (code || "----")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "X")
+    .slice(0, 4)
+    .padEnd(4, "X");
   paint(clean, 4, 18, 2);
   return idx;
 }
 
-function encodeIcon(index: Uint8Array, colors: readonly number[]): { tiles: Uint8Array; palette: Uint8Array } {
+function encodeIcon(
+  index: Uint8Array,
+  colors: readonly number[],
+): { tiles: Uint8Array; palette: Uint8Array } {
   const tiles = new Uint8Array(512);
   for (let ty = 0; ty < 4; ty++) {
     for (let tx = 0; tx < 4; tx++) {
@@ -520,7 +676,9 @@ function buildBanner(
   const drawn = icon ?? encodeIcon(stampIcon(code, badge), ICON_PALETTE);
   banner.set(drawn.tiles, 0x20);
   banner.set(drawn.palette, 0x220);
-  const line = (customBannerText?.trim() || `${title || "Untitled"} [${code || "----"}] ${badge}`).slice(0, 128);
+  const line = (
+    customBannerText?.trim() || `${title || "Untitled"} [${code || "----"}] ${badge}`
+  ).slice(0, 128);
   const field = utf16Field(line);
   for (let lang = 0; lang < 6; lang++) banner.set(field, 0x240 + lang * 256);
   putU16(banner, 2, crc16(banner, 0x20, 0x840));
@@ -636,7 +794,11 @@ export function squareImage(rgba: Uint8ClampedArray | null | undefined): RgbaIma
 }
 
 /** 32x32, 15 opaque colors + index-0 transparency, 4bpp icon the way the NDS banner stores it. */
-export function quantizeToBanner(image: RgbaImage): { tiles: Uint8Array; palette: Uint8Array; preview: Uint8ClampedArray } {
+export function quantizeToBanner(image: RgbaImage): {
+  tiles: Uint8Array;
+  palette: Uint8Array;
+  preview: Uint8ClampedArray;
+} {
   if (image.width < 1 || image.height < 1 || image.rgba.length < image.width * image.height * 4) {
     throw new KgbError("That picture is empty.");
   }
@@ -696,9 +858,16 @@ export function quantizeToBanner(image: RgbaImage): { tiles: Uint8Array; palette
 }
 
 /** What the DS menu will show for this header icon choice. Null image = text seal. */
-export function previewHeaderIcon(code: string, image: RgbaImage | null, badge = "GBA"): Uint8ClampedArray {
+export function previewHeaderIcon(
+  code: string,
+  image: RgbaImage | null,
+  badge = "GBA",
+): Uint8ClampedArray {
   const icon = image ? quantizeToBanner(image) : null;
-  return decodeBannerIcon(buildBanner("", code || "----", icon, null, badge)) ?? new Uint8ClampedArray(32 * 32 * 4);
+  return (
+    decodeBannerIcon(buildBanner("", code || "----", icon, null, badge)) ??
+    new Uint8ClampedArray(32 * 32 * 4)
+  );
 }
 
 function refreshBannerCrcs(banner: Uint8Array) {
@@ -904,8 +1073,16 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
   rom.set(input.rom, romOff);
   rom.set(readme, readmeOff);
 
-  const code = (label.gameCode || "KGBX").toUpperCase().replace(/[^A-Z0-9]/g, "X").padEnd(4, "X").slice(0, 4);
-  const maker = (label.maker || "01").toUpperCase().replace(/[^A-Z0-9]/g, "0").padEnd(2, "0").slice(0, 2);
+  const code = (label.gameCode || "KGBX")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "X")
+    .padEnd(4, "X")
+    .slice(0, 4);
+  const maker = (label.maker || "01")
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "0")
+    .padEnd(2, "0")
+    .slice(0, 2);
   rom.set(asciiFit(label.title.toUpperCase(), 12), 0);
   rom.set(asciiFit(code, 4), 0x0c);
   rom.set(asciiFit(maker, 2), 0x10);
@@ -995,7 +1172,13 @@ function pickEmbeddedRoms(
   const ranked = [...files].sort((a, b) => {
     const score = (file: NdsFile) => {
       const name = file.name.toLowerCase();
-      if (name === "rom.gba" || name.endsWith("/rom.gba") || name === "rom.gbc" || name === "rom.gb") return 0;
+      if (
+        name === "rom.gba" ||
+        name.endsWith("/rom.gba") ||
+        name === "rom.gbc" ||
+        name === "rom.gb"
+      )
+        return 0;
       if (/\.(gba|agb|mb|gb|gbc)$/.test(name)) return 1;
       return 2;
     };
@@ -1037,9 +1220,11 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
   const logoCrcOk = logoCrc === u16(rom, 0x15c);
   const headerCrcOk = headerCrc === u16(rom, 0x15e);
   if (!logoCrcOk) warnings.push("Logo CRC does not match. The header may be damaged.");
-  if (!headerCrcOk) warnings.push("Header CRC does not match. Treat the fields below as unverified.");
+  if (!headerCrcOk)
+    warnings.push("Header CRC does not match. Treat the fields below as unverified.");
   const unit = rom[0x12] ?? 0;
-  if (unit === 2) warnings.push("Unit code says DSi. Filesystem fields are still read as an NDS cart.");
+  if (unit === 2)
+    warnings.push("Unit code says DSi. Filesystem fields are still read as an NDS cart.");
 
   let bannerTitle = "";
   let bannerVersion = 0;
@@ -1051,7 +1236,8 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
     bannerVersion = u16(banner, 0);
     hasDsiAnimatedIcon = bannerVersion === 0x0103 && bannerOff + 0x23c0 <= rom.length;
     const expect = crc16(banner, 0x20, 0x840);
-    if (expect !== u16(banner, 2)) warnings.push("Banner CRC does not match. The icon may be garbled.");
+    if (expect !== u16(banner, 2))
+      warnings.push("Banner CRC does not match. The icon may be garbled.");
     if (hasDsiAnimatedIcon) {
       const dsiBanner = rom.subarray(bannerOff, bannerOff + 0x23c0);
       if (crc16(dsiBanner, 0x1240, 0x23c0) !== u16(dsiBanner, 8)) {
@@ -1067,7 +1253,9 @@ export function parseNds(source: ArrayBuffer | Uint8Array, fileName: string): Nd
   const files = listNitro(rom);
   const { gba, embeddedGb } = pickEmbeddedRoms(rom, files);
   if (!gba && !embeddedGb) {
-    warnings.push("No GBA/GB/GBC image in the filesystem. A native DS game cannot be turned into a GBA ROM.");
+    warnings.push(
+      "No GBA/GB/GBC image in the filesystem. A native DS game cannot be turned into a GBA ROM.",
+    );
   }
 
   return {

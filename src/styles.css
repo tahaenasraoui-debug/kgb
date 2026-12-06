@@ -22,7 +22,8 @@
   --color-checker-dark-a: #273245;
   --color-checker-dark-b: #1b2332;
   --font-sans: "Nunito Variable", "Nunito", "Trebuchet MS", "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 14px;
 }
 

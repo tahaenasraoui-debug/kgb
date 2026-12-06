@@ -7,15 +7,35 @@ export function describeSave(id: number): SaveInfo {
     0x01: { name: "EEPROM 512 bytes", rtc: false, bytes: 512, alias: "4 Kbit · 256 Mbit ROM" },
     0x02: { name: "EEPROM 8 KiB", rtc: false, bytes: 8192, alias: "64 Kbit · <256 Mbit ROM" },
     0x03: { name: "EEPROM 8 KiB", rtc: false, bytes: 8192, alias: "64 Kbit · 256 Mbit ROM" },
-    0x04: { name: "FLASH 64 KiB Atmel + RTC", rtc: true, bytes: 65536, alias: "512 Kbit · ID 3D1F" },
+    0x04: {
+      name: "FLASH 64 KiB Atmel + RTC",
+      rtc: true,
+      bytes: 65536,
+      alias: "512 Kbit · ID 3D1F",
+    },
     0x05: { name: "FLASH 64 KiB Atmel", rtc: false, bytes: 65536, alias: "512 Kbit · ID 3D1F" },
     0x06: { name: "FLASH 64 KiB SST + RTC", rtc: true, bytes: 65536, alias: "512 Kbit · ID D4BF" },
     0x07: { name: "FLASH 64 KiB SST", rtc: false, bytes: 65536, alias: "512 Kbit · ID D4BF" },
-    0x08: { name: "FLASH 64 KiB Panasonic + RTC", rtc: true, bytes: 65536, alias: "512 Kbit · ID 1B32" },
+    0x08: {
+      name: "FLASH 64 KiB Panasonic + RTC",
+      rtc: true,
+      bytes: 65536,
+      alias: "512 Kbit · ID 1B32",
+    },
     0x09: { name: "FLASH 64 KiB Panasonic", rtc: false, bytes: 65536, alias: "512 Kbit · ID 1B32" },
-    0x0a: { name: "FLASH 128 KiB Macronix + RTC", rtc: true, bytes: 131072, alias: "1 Mbit · ID 09C2" },
+    0x0a: {
+      name: "FLASH 128 KiB Macronix + RTC",
+      rtc: true,
+      bytes: 131072,
+      alias: "1 Mbit · ID 09C2",
+    },
     0x0b: { name: "FLASH 128 KiB Macronix", rtc: false, bytes: 131072, alias: "1 Mbit · ID 09C2" },
-    0x0c: { name: "FLASH 128 KiB Sanyo + RTC", rtc: true, bytes: 131072, alias: "1 Mbit · ID 1362" },
+    0x0c: {
+      name: "FLASH 128 KiB Sanyo + RTC",
+      rtc: true,
+      bytes: 131072,
+      alias: "1 Mbit · ID 1362",
+    },
     0x0d: { name: "FLASH 128 KiB Sanyo", rtc: false, bytes: 131072, alias: "1 Mbit · ID 1362" },
     0x0e: { name: "SRAM / FRAM 32 KiB", rtc: false, bytes: 32768, alias: "256 Kbit" },
   };
@@ -61,7 +81,10 @@ export function utf16le(data: Uint8Array, start: number, bytes: number): string 
 
 export function sanitizeFile(name: string): string {
   const noControls = Array.from(name, (ch) => (ch.charCodeAt(0) <= 0x1f ? " " : ch)).join("");
-  const cleaned = noControls.replace(/[<>:"/\\|?*]/g, " ").replace(/\s+/g, " ").trim();
+  const cleaned = noControls
+    .replace(/[<>:"/\\|?*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return cleaned.length > 0 ? cleaned.slice(0, 80) : "extracted";
 }
 
@@ -69,7 +92,11 @@ export function romDownloadName(titleText: string, gameCode: string): string {
   return romDownloadNameForSystem(titleText, gameCode, "gba");
 }
 
-export function romDownloadNameForSystem(titleText: string, codeOrTag: string, ext: RomSystem): string {
+export function romDownloadNameForSystem(
+  titleText: string,
+  codeOrTag: string,
+  ext: RomSystem,
+): string {
   const title = sanitizeFile(titleText || "untitled");
   const code = sanitizeFile(codeOrTag || "----");
   return code && code !== "----" ? `${title} [${code}].${ext}` : `${title}.${ext}`;
@@ -95,7 +122,10 @@ export function formatBytes(n: number): string {
   return `${(n / (1024 * 1024)).toFixed(2)} MiB`;
 }
 
-export function trimTrailingFf(rom: Uint8Array, floor = 0xc0): { bytes: Uint8Array; trimmed: number } {
+export function trimTrailingFf(
+  rom: Uint8Array,
+  floor = 0xc0,
+): { bytes: Uint8Array; trimmed: number } {
   let end = rom.length;
   while (end > floor && rom[end - 1] === 0xff) end--;
   if (end === rom.length) return { bytes: rom, trimmed: 0 };

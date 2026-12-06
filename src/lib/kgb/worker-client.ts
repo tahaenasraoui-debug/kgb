@@ -1,6 +1,11 @@
 import type { RomHashes } from "./hash.ts";
 import type { BannerPatch, CarrierInput, NdsInfo } from "./nds.ts";
-import { handleWorkerRequest, type InspectResult, type WorkerRequest, type WorkerResponse } from "./worker.ts";
+import {
+  handleWorkerRequest,
+  type InspectResult,
+  type WorkerRequest,
+  type WorkerResponse,
+} from "./worker.ts";
 import { KgbError } from "./types.ts";
 
 export type { InspectResult };
@@ -63,7 +68,10 @@ function unwrapError(res: Extract<WorkerResponse, { ok: false }>): KgbError {
   return new KgbError(res.error, res.warnings);
 }
 
-export async function inspectInWorker(buffer: ArrayBuffer, fileName: string): Promise<InspectResult> {
+export async function inspectInWorker(
+  buffer: ArrayBuffer,
+  fileName: string,
+): Promise<InspectResult> {
   const res = await dispatch({ id: nextId++, action: "inspect", fileName, buffer });
   if (!res.ok) throw unwrapError(res);
   if (res.action !== "inspect") throw new KgbError("Unexpected worker response.");

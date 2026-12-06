@@ -58,7 +58,12 @@ export function Action({
   disabled?: boolean;
 }) {
   return (
-    <button type="button" disabled={disabled} onClick={onClick} className={"btn w-full " + (primary ? "btn-primary" : "btn-ghost")}>
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={"btn w-full " + (primary ? "btn-primary" : "btn-ghost")}
+    >
       {icon}
       {children}
     </button>
@@ -143,7 +148,10 @@ export function HashPanel({
           const val = hashes?.[key] ?? "";
           const done = copiedKey === key;
           return (
-            <div key={key} className="flex items-center justify-between gap-2 rounded-lg bg-field px-2.5 py-1.5">
+            <div
+              key={key}
+              className="flex items-center justify-between gap-2 rounded-lg bg-field px-2.5 py-1.5"
+            >
               <span className="w-16 shrink-0 text-xs font-extrabold text-muted">{name}</span>
               <code className="min-w-0 flex-1 truncate font-mono text-xs font-semibold tabular-nums text-ink">
                 {val || "Computing..."}
@@ -155,7 +163,11 @@ export function HashPanel({
                 aria-label={`Copy ${name} digest`}
                 className="inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-md border border-line/40 bg-line-lite px-2 text-xs font-extrabold text-line-deep disabled:opacity-45"
               >
-                {done ? <Check className="size-3.5 text-green" aria-hidden="true" /> : <Copy className="size-3.5" aria-hidden="true" />}
+                {done ? (
+                  <Check className="size-3.5 text-green" aria-hidden="true" />
+                ) : (
+                  <Copy className="size-3.5" aria-hidden="true" />
+                )}
               </button>
             </div>
           );
@@ -211,7 +223,15 @@ export function Rgb555Canvas({ pixels, label }: { pixels: Uint8Array; label: str
     }
     ctx.putImageData(image, 0, 0);
   }, [pixels]);
-  return <canvas ref={ref} width={256} height={192} className="pixelated h-auto w-full rounded-md bg-ink" aria-label={label} />;
+  return (
+    <canvas
+      ref={ref}
+      width={256}
+      height={192}
+      className="pixelated h-auto w-full rounded-md bg-ink"
+      aria-label={label}
+    />
+  );
 }
 
 export function HeaderIconFields({
@@ -254,11 +274,17 @@ export function HeaderIconFields({
             />
           </label>
           {pickedName ? (
-            <button type="button" onClick={onClearPick} className="min-h-11 text-sm font-extrabold text-line-deep underline-offset-2 hover:underline">
+            <button
+              type="button"
+              onClick={onClearPick}
+              className="min-h-11 text-sm font-extrabold text-line-deep underline-offset-2 hover:underline"
+            >
               Remove {pickedName}
             </button>
           ) : (
-            <p className="text-xs font-semibold text-muted">PNG, JPEG, GIF, or WebP. Transparency preserved on slot 0.</p>
+            <p className="text-xs font-semibold text-muted">
+              PNG, JPEG, GIF, or WebP. Transparency preserved on slot 0.
+            </p>
           )}
           {iconNote && <p className="text-sm font-bold text-red">{iconNote}</p>}
         </div>

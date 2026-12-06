@@ -54,11 +54,13 @@ export function CarrierPanel({
         <div>
           <h2 className="text-lg font-extrabold">Pack DS title card</h2>
           <p className="mt-1 text-sm font-semibold leading-relaxed text-muted">
-            Stores {label.title || "this ROM"} inside NitroFS as <code className="font-mono text-line-deep">{embedName}</code>. Booting
-            on DS shows the dual-screen card below.
+            Stores {label.title || "this ROM"} inside NitroFS as{" "}
+            <code className="font-mono text-line-deep">{embedName}</code>. Booting on DS shows the
+            dual-screen card below.
           </p>
           <p className="mt-1.5 font-mono text-xs font-bold text-muted">
-            {label.gameCode || "----"} · {formatBytes(label.bytes)} · {label.checksumOk ? "header OK" : "header checksum bad"}
+            {label.gameCode || "----"} · {formatBytes(label.bytes)} ·{" "}
+            {label.checksumOk ? "header OK" : "header checksum bad"}
           </p>
         </div>
 

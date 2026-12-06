@@ -9,7 +9,8 @@ export function AppNotFoundComponent() {
       </span>
       <h1 className="text-xl font-extrabold">Page not found</h1>
       <p className="max-w-md text-sm font-semibold text-muted">
-        That route does not exist. Return to the KGB workbench to inspect a CIA, GBA, GB, GBC, or NDS file.
+        That route does not exist. Return to the KGB workbench to inspect a CIA, GBA, GB, GBC, or
+        NDS file.
       </p>
       <Link to="/" className="btn btn-primary">
         Back to workbench

@@ -122,7 +122,10 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
     [rom.length, title],
   );
 
-  const namespace = useMemo(() => sanitizeNamespace(`${system}-${namespaceHint || title}`), [namespaceHint, system, title]);
+  const namespace = useMemo(
+    () => sanitizeNamespace(`${system}-${namespaceHint || title}`),
+    [namespaceHint, system, title],
+  );
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -311,8 +314,9 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
         <div className="window px-4 py-3 text-sm font-semibold text-ink">
           <p className="font-extrabold text-line-deep">Synthetic test cartridge loaded</p>
           <p className="mt-1 text-muted">
-            KGB sample files verify CIA parsing and contain minimal test bytes rather than playable game code. Drop a real{" "}
-            <code className="font-mono">.gba</code>, <code className="font-mono">.gb</code>, <code className="font-mono">.gbc</code>, or
+            KGB sample files verify CIA parsing and contain minimal test bytes rather than playable
+            game code. Drop a real <code className="font-mono">.gba</code>,{" "}
+            <code className="font-mono">.gb</code>, <code className="font-mono">.gbc</code>, or
             decrypted VC <code className="font-mono">.cia</code> to play full titles.
           </p>
         </div>
@@ -324,7 +328,13 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
             <span
               className={
                 "inline-block size-3 rounded-full border border-ink/40 " +
-                (status === "ready" ? (paused ? "bg-gold" : "bg-green") : status === "error" ? "bg-red" : "bg-line")
+                (status === "ready"
+                  ? paused
+                    ? "bg-gold"
+                    : "bg-green"
+                  : status === "error"
+                    ? "bg-red"
+                    : "bg-line")
               }
               aria-hidden="true"
             />
@@ -335,7 +345,11 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
           </div>
           <div className="flex items-center gap-2">
             {notice && (
-              <span className="rounded-md bg-gold px-2.5 py-1 text-xs font-extrabold text-ink" role="status" aria-live="polite">
+              <span
+                className="rounded-md bg-gold px-2.5 py-1 text-xs font-extrabold text-ink"
+                role="status"
+                aria-live="polite"
+              >
                 {notice}
               </span>
             )}
@@ -386,7 +400,11 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 disabled={status !== "ready"}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-line bg-field px-3 py-1.5 font-extrabold text-line-deep disabled:opacity-45"
               >
-                {paused ? <Play className="size-4" aria-hidden="true" /> : <Pause className="size-4" aria-hidden="true" />}
+                {paused ? (
+                  <Play className="size-4" aria-hidden="true" />
+                ) : (
+                  <Pause className="size-4" aria-hidden="true" />
+                )}
                 {paused ? "Resume" : "Pause"}
               </button>
               <button
@@ -405,7 +423,9 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 aria-pressed={lcdBlend}
                 className={
                   "inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 font-extrabold disabled:opacity-45 " +
-                  (lcdBlend ? "border-line bg-gold text-ink" : "border-line bg-field text-line-deep")
+                  (lcdBlend
+                    ? "border-line bg-gold text-ink"
+                    : "border-line bg-field text-line-deep")
                 }
               >
                 LCD blend
@@ -416,7 +436,9 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 aria-pressed={pixelGrid}
                 className={
                   "inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 font-extrabold " +
-                  (pixelGrid ? "border-line bg-gold text-ink" : "border-line bg-field text-line-deep")
+                  (pixelGrid
+                    ? "border-line bg-gold text-ink"
+                    : "border-line bg-field text-line-deep")
                 }
               >
                 <Grid className="size-4" aria-hidden="true" />
@@ -432,7 +454,11 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 aria-label={muted ? "Unmute audio" : "Mute audio"}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-2 border-line bg-field px-2.5 text-line-deep disabled:opacity-45"
               >
-                {muted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
+                {muted ? (
+                  <VolumeX className="size-4" aria-hidden="true" />
+                ) : (
+                  <Volume2 className="size-4" aria-hidden="true" />
+                )}
               </button>
               <label className="flex items-center gap-2 text-xs text-field">
                 <span className="sr-only">Volume</span>
@@ -461,7 +487,11 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
                 className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-2 border-line bg-field px-2.5 text-line-deep"
               >
-                {fullscreen ? <Minimize2 className="size-4" aria-hidden="true" /> : <Maximize2 className="size-4" aria-hidden="true" />}
+                {fullscreen ? (
+                  <Minimize2 className="size-4" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="size-4" aria-hidden="true" />
+                )}
               </button>
             </div>
           </div>
@@ -555,17 +585,27 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
 
         <div className="mt-4 grid gap-4 md:grid-cols-2">
           <div className="rounded-xl bg-line-lite p-3">
-            <p className="text-xs font-extrabold text-line-deep">Save state slots (OPFS browser storage)</p>
+            <p className="text-xs font-extrabold text-line-deep">
+              Save state slots (OPFS browser storage)
+            </p>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {[0, 1, 2, 3].map((slotIdx) => {
                 const slot = slots.find((s) => s.slot === slotIdx);
                 const thumb = thumbUrls[slotIdx];
                 return (
-                  <div key={slotIdx} className="flex flex-col gap-1.5 rounded-lg border-2 border-line/40 bg-field p-2">
+                  <div
+                    key={slotIdx}
+                    className="flex flex-col gap-1.5 rounded-lg border-2 border-line/40 bg-field p-2"
+                  >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-ink">Slot {slotIdx + 1}</span>
                       <span className="text-[11px] font-semibold text-muted">
-                        {slot?.savedAt ? slot.savedAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Empty"}
+                        {slot?.savedAt
+                          ? slot.savedAt.toLocaleTimeString([], {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : "Empty"}
                       </span>
                     </div>
                     {thumb && (
@@ -626,8 +666,9 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               <dd className="font-bold text-line-deep">USB &amp; Bluetooth auto-detected</dd>
             </dl>
             <p className="mt-3 text-muted">
-              Battery saves (SRAM / Flash) and save states stay inside your browser&apos;s OPFS under namespace{" "}
-              <code className="font-mono text-line-deep">{namespace}</code>. Powered by mGBA (MPL-2.0).
+              Battery saves (SRAM / Flash) and save states stay inside your browser&apos;s OPFS
+              under namespace <code className="font-mono text-line-deep">{namespace}</code>. Powered
+              by mGBA (MPL-2.0).
             </p>
           </div>
         </div>

@@ -50,14 +50,16 @@ export function NdsView({
 
   const shownFiles = showAllFiles ? filteredFiles : filteredFiles.slice(0, 8);
   const embedded = info.gba ?? info.embeddedGb;
-  const embeddedExt = info.gba ? "gba" : info.embeddedGb?.system ?? "gba";
+  const embeddedExt = info.gba ? "gba" : (info.embeddedGb?.system ?? "gba");
   const bannerVersionLabel = info.hasDsiAnimatedIcon
     ? "DSi animated banner (0x0103)"
     : info.bannerVersion > 0
       ? `DS banner v${info.bannerVersion & 0xff}`
       : "No banner";
 
-  const canPatch = Boolean(pickedName) || (bannerTitleDraft.trim().length > 0 && bannerTitleDraft.trim() !== info.bannerTitle);
+  const canPatch =
+    Boolean(pickedName) ||
+    (bannerTitleDraft.trim().length > 0 && bannerTitleDraft.trim() !== info.bannerTitle);
 
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(19rem,0.9fr)] lg:items-start">
@@ -72,10 +74,15 @@ export function NdsView({
                   {info.unitCode === 2 ? "DSi" : "NDS"}
                 </span>
               </div>
-              <h2 className="mt-1 text-2xl font-extrabold leading-tight">{info.bannerTitle || info.title || "Untitled"}</h2>
-              <p className="font-mono text-sm font-extrabold text-line">{info.gameCode || "----"}</p>
+              <h2 className="mt-1 text-2xl font-extrabold leading-tight">
+                {info.bannerTitle || info.title || "Untitled"}
+              </h2>
+              <p className="font-mono text-sm font-extrabold text-line">
+                {info.gameCode || "----"}
+              </p>
               <p className="mt-1 text-sm font-semibold text-muted">
-                {formatBytes(info.fileSize)} · {info.headerCrcOk ? "Header OK" : "Header checksum bad"} · {bannerVersionLabel}
+                {formatBytes(info.fileSize)} ·{" "}
+                {info.headerCrcOk ? "Header OK" : "Header checksum bad"} · {bannerVersionLabel}
               </p>
             </div>
           </div>
@@ -89,18 +96,37 @@ export function NdsView({
           )}
 
           <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-3">
-            <Action icon={<Download className="size-4" />} onClick={onEmbeddedRom} primary disabled={!embedded}>
+            <Action
+              icon={<Download className="size-4" />}
+              onClick={onEmbeddedRom}
+              primary
+              disabled={!embedded}
+            >
               {embedded ? `Download .${embeddedExt}` : "No ROM inside"}
             </Action>
-            <Action icon={<Play className="size-4" />} onClick={onPlayEmbedded} disabled={!embedded}>
+            <Action
+              icon={<Play className="size-4" />}
+              onClick={onPlayEmbedded}
+              disabled={!embedded}
+            >
               Play in browser
             </Action>
-            <Action icon={<Download className="size-4" />} onClick={onIcon} disabled={!info.iconRgba}>
+            <Action
+              icon={<Download className="size-4" />}
+              onClick={onIcon}
+              disabled={!info.iconRgba}
+            >
               Download icon
             </Action>
           </div>
 
-          {embedded && <HashPanel hashes={hashes} label={`Embedded ${embedded.name} digests`} onCopied={onCopied} />}
+          {embedded && (
+            <HashPanel
+              hashes={hashes}
+              label={`Embedded ${embedded.name} digests`}
+              onCopied={onCopied}
+            />
+          )}
         </section>
 
         {info.files.length > 0 && (
@@ -134,9 +160,16 @@ export function NdsView({
 
             <ul className="mt-3 max-h-72 divide-y divide-line-lite overflow-auto text-sm font-semibold">
               {shownFiles.map((file) => (
-                <li key={`${file.name}:${file.start}`} className="flex items-center justify-between gap-3 py-2">
-                  <span className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-ink">{file.name}</span>
-                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted">{formatBytes(file.size)}</span>
+                <li
+                  key={`${file.name}:${file.start}`}
+                  className="flex items-center justify-between gap-3 py-2"
+                >
+                  <span className="min-w-0 flex-1 break-all font-mono text-xs font-bold text-ink">
+                    {file.name}
+                  </span>
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted">
+                    {formatBytes(file.size)}
+                  </span>
                   <button
                     type="button"
                     onClick={() => onExtractFile(file)}
@@ -148,7 +181,9 @@ export function NdsView({
                 </li>
               ))}
               {shownFiles.length === 0 && (
-                <li className="py-3 text-xs font-semibold text-muted">No NitroFS entries match that filter.</li>
+                <li className="py-3 text-xs font-semibold text-muted">
+                  No NitroFS entries match that filter.
+                </li>
               )}
             </ul>
           </section>
@@ -162,14 +197,19 @@ export function NdsView({
             <button
               type="button"
               onClick={() => setTone("light")}
-              className={"rounded-md px-2 py-1 " + (tone === "light" ? "bg-field text-line-deep" : "text-muted")}
+              className={
+                "rounded-md px-2 py-1 " +
+                (tone === "light" ? "bg-field text-line-deep" : "text-muted")
+              }
             >
               Light menu
             </button>
             <button
               type="button"
               onClick={() => setTone("dark")}
-              className={"rounded-md px-2 py-1 " + (tone === "dark" ? "bg-bezel text-field" : "text-muted")}
+              className={
+                "rounded-md px-2 py-1 " + (tone === "dark" ? "bg-bezel text-field" : "text-muted")
+              }
             >
               Dark menu
             </button>
@@ -205,7 +245,12 @@ export function NdsView({
         </label>
 
         <div className="mt-4">
-          <Action icon={<Download className="size-4" />} onClick={onPatch} primary disabled={!canPatch}>
+          <Action
+            icon={<Download className="size-4" />}
+            onClick={onPatch}
+            primary
+            disabled={!canPatch}
+          >
             Save patched .nds
           </Action>
         </div>

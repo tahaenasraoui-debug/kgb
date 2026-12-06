@@ -20,7 +20,12 @@ export function syntheticIconRgba(): Uint8ClampedArray {
     for (let x = 0; x < 48; x++) {
       const border = x < 2 || y < 2 || x >= 46 || y >= 46;
       const inner = x >= 4 && x < 44 && y >= 4 && y < 44 && (x < 6 || y < 6 || x >= 42 || y >= 42);
-      const bar = y >= 20 && y < 28 && x >= 8 && x < 40 && ((x >= 8 && x < 14) || (x >= 18 && x < 24) || (x >= 28 && x < 40));
+      const bar =
+        y >= 20 &&
+        y < 28 &&
+        x >= 8 &&
+        x < 40 &&
+        ((x >= 8 && x < 14) || (x >= 18 && x < 24) || (x >= 28 && x < 40));
       const mark = !bar && y >= 16 && y < 32 && x >= 6 && x < 42;
       let px: readonly [number, number, number, number] = INK;
       if (border || inner) px = BRASS;
