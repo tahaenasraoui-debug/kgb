@@ -38,7 +38,8 @@ export function blzDecompress(input: Uint8Array<ArrayBufferLike>): Uint8Array {
         const disp = (((b1 & 0x0f) << 8) | b2) + 3;
         for (let j = 0; j < length; j++) {
           dst -= 1;
-          if (dst < 0 || dst + disp >= out.length) throw new Error("BLZ back-reference walked out of range.");
+          if (dst < 0 || dst + disp >= out.length)
+            throw new Error("BLZ back-reference walked out of range.");
           out[dst] = out[dst + disp]!;
         }
       } else {

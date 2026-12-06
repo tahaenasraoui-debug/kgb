@@ -3,6 +3,7 @@ node_modules
 .output
 .nitro/
 dist
+public/mgba/
 screenshots
 __pycache__
 *.pyc

@@ -77,7 +77,10 @@ export function encodeRgb565Icon(rgba: Uint8ClampedArray, size = 48): Uint8Array
   return out;
 }
 
-function readBlock(data: Uint8Array, base: number): { short: string; long: string; publisher: string } {
+function readBlock(
+  data: Uint8Array,
+  base: number,
+): { short: string; long: string; publisher: string } {
   return {
     short: utf16le(data, base, 0x80),
     long: utf16le(data, base + 0x80, 0x100),
@@ -85,7 +88,9 @@ function readBlock(data: Uint8Array, base: number): { short: string; long: strin
   };
 }
 
-export function parseSmdh(data: Uint8Array): { titles: SmdhTitles; icon: Uint8ClampedArray } | null {
+export function parseSmdh(
+  data: Uint8Array,
+): { titles: SmdhTitles; icon: Uint8ClampedArray } | null {
   if (data.length < 4) return null;
   if (data[0] !== 0x53 || data[1] !== 0x4d || data[2] !== 0x44 || data[3] !== 0x48) return null;
   let chosen: SmdhTitles | null = null;
@@ -105,7 +110,10 @@ export function parseSmdh(data: Uint8Array): { titles: SmdhTitles; icon: Uint8Cl
   }
   let icon: Uint8ClampedArray | null = null;
   if (data.length >= LARGE_ICON_OFFSET + LARGE_ICON_BYTES) {
-    icon = decodeRgb565Icon(data.subarray(LARGE_ICON_OFFSET, LARGE_ICON_OFFSET + LARGE_ICON_BYTES), 48);
+    icon = decodeRgb565Icon(
+      data.subarray(LARGE_ICON_OFFSET, LARGE_ICON_OFFSET + LARGE_ICON_BYTES),
+      48,
+    );
   }
   return { titles: chosen, icon: icon ?? new Uint8ClampedArray(48 * 48 * 4) };
 }

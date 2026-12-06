@@ -1,3 +1,7 @@
+import type { GbHeader } from "./gb.ts";
+
+export type RomSystem = "gba" | "gb" | "gbc";
+
 export type SaveInfo = {
   id: number;
   name: string;
@@ -22,12 +26,13 @@ export type Offsets = {
   contentSize: number;
   ncch: number;
   exefs: number;
+  romfs: number;
   codeInFile: number;
   iconInFile: number;
   preambleInCode: number;
   romStartInCode: number;
   footerInCode: number;
-  romInFile: number;
+  romInFile: number | null;
 };
 
 export type GbaHeader = {
@@ -57,6 +62,9 @@ export type CaaFooter = {
 export type Dossier = {
   fileName: string;
   fileSize: number;
+  system: RomSystem;
+  romSource: "exefs-code" | "romfs-file" | "romfs-scan";
+  romfsPath: string | null;
   titleId: string;
   productCode: string;
   encrypted: boolean;
@@ -65,8 +73,9 @@ export type Dossier = {
   exefsNames: string[];
   offsets: Offsets;
   preambleBytes: number;
-  gba: GbaHeader;
-  caa: CaaFooter;
+  gba: GbaHeader | null;
+  caa: CaaFooter | null;
+  gb: GbHeader | null;
   rom: Uint8Array;
   romSizeFieldTrusted: boolean;
   smdh: SmdhTitles | null;

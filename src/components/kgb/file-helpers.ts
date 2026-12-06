@@ -1,12 +1,19 @@
 import type { RgbaImage } from "@/lib/kgb/nds";
 
+export function bytesToBlob(bytes: Uint8Array, type = "application/octet-stream"): Blob {
+  if (bytes.buffer instanceof ArrayBuffer) {
+    return new Blob([bytes as Uint8Array<ArrayBuffer>], { type });
+  }
+  return new Blob([new Uint8Array(bytes)], { type });
+}
+
 export function downloadBlob(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export function rgbaToPng(rgba: Uint8ClampedArray, size: number): Promise<Blob> {
@@ -17,7 +24,10 @@ export function rgbaToPng(rgba: Uint8ClampedArray, size: number): Promise<Blob> 
   if (!ctx) return Promise.reject(new Error("Canvas is unavailable."));
   ctx.putImageData(new ImageData(new Uint8ClampedArray(rgba), size, size), 0, 0);
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error("PNG encode failed."))), "image/png");
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("PNG encode failed."))),
+      "image/png",
+    );
   });
 }
 

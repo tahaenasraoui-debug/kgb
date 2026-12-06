@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to KGB are documented here.
+
+## [2.0.0] - 2026-12-06
+
+### Added
+- **GB & GBC Virtual Console Extraction:** Added 3DS IVFC Level-3 RomFS parsing + raw signature fallback (`src/lib/kgb/romfs.ts`, `src/lib/kgb/gb.ts`, `public/kgb.py`) and synthetic GB/GBC test CIA builders (`--synth-gb`).
+- **In-Browser mGBA Emulator:** Integrated `@wasm-gaming/mgba-wasm` (`0.3.1`, MPL-2.0) synced at install/build time via `scripts/sync-mgba.mjs` into gitignored `public/mgba/`, featuring OPFS save-state slots, battery saves, LCD blending, pixel grid, PNG snapshots, fullscreen, keyboard/gamepad support, and tactile touch controls.
+- **Preservation Digests:** Added client-side & CLI `CRC32`, `MD5`, `SHA-1`, and `SHA-256` digests with one-click copy buttons.
+- **Web Worker Offloading & Batch Queue:** Moved CIA/NDS/ROM parsing, hashing, and packing off the main thread (`src/lib/kgb/worker.ts`, `worker-client.ts`) and added multi-file batch inspection + bulk ROM download.
+- **DS Banner Studio & NitroFS Explorer:** Added light/dark DS menu transparency toggle, UTF-16LE banner title editing, DSi `0x0103` animated banner icon + CRC patching, full searchable NitroFS file listing, and per-file extraction.
+- **Python CLI Parity:** Added GB/GBC RomFS extraction, NDS inspection/extraction (`--extract-all`), DS carrier packing (`--pack-nds`), and multi-file batch support to `public/kgb.py`.
+- **UI & Packaging:** Self-hosted Nunito Variable and JetBrains Mono Variable fonts (`@fontsource-variable/*`), responsive 2-column desktop workbench, Open Graph / Twitter metadata, `AppNotFoundComponent`, Dependabot, issue/PR templates, `SECURITY.md`, and configurable `NITRO_PRESET`.
+
+### Fixed
+- **NDS 4bpp Banner Transparency:** Reserved palette slot `0` (`0x0000`) as transparent per GBATEK DS banner spec, capping opaque median-cut quantization at 15 colors (`1..15`) and decoding slot `0` with alpha `0`.
+- **BLZ File Offsets:** Set `romInFile` to `null` when ExeFS `.code` is BLZ-decompressed instead of emitting invalid on-disk offsets.
+- **TS ↔ Python Schema Parity:** Aligned `caaJson()` and `public_report()` JSON keys and warning behavior across TypeScript and Python.
+- **Blob Download Reliability:** Deferred `URL.revokeObjectURL` and removed unnecessary multi-megabyte buffer copies.
+- **Repo Hygiene:** Removed orphaned `assets/image.png`, switched CI to `npm ci` + Prettier format verification, and restored README badges, live demo link, Node requirement, and legal disclaimer.

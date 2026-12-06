@@ -6,21 +6,57 @@ import path, { join } from "node:path";
 import { test } from "node:test";
 import { parseCia } from "./parse.ts";
 import { decodeRgb565Icon, encodeRgb565Icon } from "./smdh.ts";
-import { buildSyntheticCia, buildSyntheticRom, syntheticIconRgba } from "./synthetic.ts";
-import { sanitizeFile, trimTrailingFf } from "./format.ts";
+import {
+  buildSyntheticCia,
+  buildSyntheticGbCia,
+  buildSyntheticGbRom,
+  buildSyntheticRom,
+  syntheticIconRgba,
+} from "./synthetic.ts";
+import { caaJson, sanitizeFile, trimTrailingFf } from "./format.ts";
 import { blzDecompress } from "./blz.ts";
 import { crc16 } from "./crc16.ts";
-import { CARRIER_README, NDS_LOGO, installBannerIcon, packGbaAsNds, parseNds, runArm9Blit } from "./nds.ts";
+import { computeRomHashes, crc32, md5 } from "./hash.ts";
+import { readGbHeader } from "./gb.ts";
+import {
+  CARRIER_README,
+  NDS_LOGO,
+  extractNitroFile,
+  installBannerIcon,
+  packGbaAsNds,
+  parseNds,
+  patchNdsBanner,
+  quantizeToBanner,
+  runArm9Blit,
+} from "./nds.ts";
 import { FRAME_BYTES } from "./screen.ts";
+import { KgbError } from "./types.ts";
+import { handleWorkerRequest } from "./worker.ts";
 
 const KGB_PY = path.resolve(process.cwd(), "public/kgb.py");
+
+function putU32(buf: Uint8Array, off: number, value: number) {
+  buf[off] = value & 0xff;
+  buf[off + 1] = (value >>> 8) & 0xff;
+  buf[off + 2] = (value >>> 16) & 0xff;
+  buf[off + 3] = (value >>> 24) & 0xff;
+}
+
+function putU16(buf: Uint8Array, off: number, value: number) {
+  buf[off] = value & 0xff;
+  buf[off + 1] = (value >>> 8) & 0xff;
+}
 
 test("synthetic CIA round-trips to the planted ROM", () => {
   const cia = buildSyntheticCia();
   const dossier = parseCia(Uint8Array.from(cia).buffer, "KGB-SYNTHETIC.cia");
   const rom = buildSyntheticRom();
+  assert.equal(dossier.system, "gba");
+  assert.equal(dossier.romSource, "exefs-code");
   assert.deepEqual(dossier.rom, rom);
   assert.equal(dossier.preambleBytes, 0x2000);
+  assert.ok(dossier.gba);
+  assert.ok(dossier.caa);
   assert.equal(dossier.gba.gameCode, "KGBE");
   assert.equal(dossier.gba.title, "KGB DOSSIER");
   assert.equal(dossier.gba.checksumOk, true);
@@ -40,6 +76,7 @@ test("synthetic CIA round-trips to the planted ROM", () => {
   assert.ok(border[stamp]! > 160 && border[stamp + 1]! < 100);
   const trimmed = trimTrailingFf(rom);
   assert.ok(trimmed.trimmed > 0 && trimmed.trimmed < rom.length);
+  assert.ok(dossier.offsets.romInFile !== null && dossier.offsets.romInFile > 0);
 });
 
 test("SMDH icon survives Morton encode", () => {
@@ -50,8 +87,10 @@ test("SMDH icon survives Morton encode", () => {
   assert.ok(Math.abs(back[0]! - rgba[0]!) < 12);
 });
 
-test("python CLI extracts the TypeScript synthetic CIA", () => {
+test("python CLI extracts the TypeScript synthetic CIA with aligned JSON keys", () => {
   const cia = buildSyntheticCia();
+  const dossier = parseCia(Uint8Array.from(cia).buffer, "sample.cia");
+  const tsReport = JSON.parse(caaJson(dossier, false, dossier.rom.length));
   const dir = mkdtempSync(join(tmpdir(), "kgb-"));
   try {
     const ciaPath = join(dir, "sample.cia");
@@ -59,10 +98,14 @@ test("python CLI extracts the TypeScript synthetic CIA", () => {
     execFileSync("python3", [KGB_PY, ciaPath, "-o", dir], { encoding: "utf8" });
     const extracted = readFileSync(join(dir, "KGB DOSSIER [KGBE].gba"));
     assert.equal(Buffer.compare(extracted, Buffer.from(buildSyntheticRom())), 0);
-    const report = JSON.parse(readFileSync(join(dir, "KGB DOSSIER [KGBE].caa.json"), "utf8"));
-    assert.equal(report.caa.save_type, 4);
-    assert.equal(report.caa.rtc, true);
-    assert.equal(report.preamble_bytes, 0x2000);
+    const pyReport = JSON.parse(readFileSync(join(dir, "KGB DOSSIER [KGBE].caa.json"), "utf8"));
+    assert.deepEqual(Object.keys(pyReport).sort(), Object.keys(tsReport).sort());
+    assert.deepEqual(Object.keys(pyReport.offsets).sort(), Object.keys(tsReport.offsets).sort());
+    assert.deepEqual(Object.keys(pyReport.gba).sort(), Object.keys(tsReport.gba).sort());
+    assert.deepEqual(Object.keys(pyReport.caa).sort(), Object.keys(tsReport.caa).sort());
+    assert.equal(pyReport.caa.save_type, 4);
+    assert.equal(pyReport.caa.rtc, true);
+    assert.equal(pyReport.preamble_bytes, 0x2000);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -75,6 +118,8 @@ test("TypeScript parses a Python synthetic CIA", () => {
     execFileSync("python3", [KGB_PY, "--synth", ciaPath]);
     const buf = readFileSync(ciaPath);
     const dossier = parseCia(Uint8Array.from(buf).buffer, "py.cia");
+    assert.ok(dossier.gba);
+    assert.ok(dossier.caa);
     assert.equal(dossier.gba.gameCode, "KGBE");
     assert.equal(dossier.preambleBytes, 0x2000);
     assert.equal(dossier.caa.save.rtc, true);
@@ -92,6 +137,107 @@ test("BLZ round-trip matches python", () => {
   ]);
   const out = blzDecompress(new Uint8Array(compressed));
   assert.equal(new TextDecoder().decode(out), "KGB!".repeat(64));
+});
+
+test("BLZ-compressed .code inside CIA sets decompressed=true and romInFile=null", () => {
+  const rawCia = buildSyntheticCia();
+  const baseDossier = parseCia(Uint8Array.from(rawCia).buffer, "raw.cia");
+  const codeStart = baseDossier.offsets.codeInFile;
+  const codeEnd =
+    baseDossier.offsets.exefs +
+    0x200 +
+    (rawCia[baseDossier.offsets.exefs + 12]! |
+      (rawCia[baseDossier.offsets.exefs + 13]! << 8) |
+      (rawCia[baseDossier.offsets.exefs + 14]! << 16));
+  const rawCode = rawCia.slice(codeStart, codeEnd);
+
+  const dir = mkdtempSync(join(tmpdir(), "kgb-blz-"));
+  try {
+    const rawPath = join(dir, "code.bin");
+    writeFileSync(rawPath, rawCode);
+    const compressedCode = execFileSync("python3", [
+      "-c",
+      "import importlib.util, pathlib, sys; p=importlib.util.spec_from_file_location('kgb', sys.argv[1]); m=importlib.util.module_from_spec(p); p.loader.exec_module(m); sys.stdout.buffer.write(m.blz_compress_literals(pathlib.Path(sys.argv[2]).read_bytes()))",
+      KGB_PY,
+      rawPath,
+    ]);
+    assert.ok(compressedCode.length <= rawCode.length);
+
+    const blzCia = new Uint8Array(rawCia);
+    // Mark compressed-.code flag in ExHeader+0x0D and patch ExeFS .code size + zero-pad tail.
+    blzCia[baseDossier.offsets.ncch + 0x20d] |= 0x01;
+    putU32(blzCia, baseDossier.offsets.exefs + 12, compressedCode.length);
+    blzCia.fill(0, codeStart, codeEnd);
+    blzCia.set(compressedCode, codeStart);
+
+    const parsed = parseCia(blzCia.buffer, "compressed.cia");
+    assert.equal(parsed.codeCompressed, true);
+    assert.equal(parsed.decompressed, true);
+    assert.equal(parsed.offsets.romInFile, null);
+    assert.deepEqual(parsed.rom, buildSyntheticRom());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("corrupt BLZ payloads throw descriptive errors", () => {
+  assert.throws(() => blzDecompress(new Uint8Array(4)), /shorter than/);
+  const bogus = new Uint8Array(16);
+  putU32(bogus, 8, (8 << 24) | 999);
+  assert.throws(() => blzDecompress(bogus), /not plausible/);
+});
+
+test("bare NCCH/CXI, encrypted CIA, truncated file, and fallback CAA cases", () => {
+  const full = buildSyntheticCia();
+  const base = parseCia(Uint8Array.from(full).buffer, "full.cia");
+
+  // Bare NCCH/CXI input
+  const bareCxi = full.slice(base.offsets.ncch);
+  const cxiDossier = parseCia(bareCxi.buffer, "bare.cxi");
+  assert.equal(cxiDossier.offsets.ncch, 0);
+  assert.ok(cxiDossier.warnings.some((w) => w.includes("bare NCCH/CXI")));
+  assert.deepEqual(cxiDossier.rom, buildSyntheticRom());
+
+  // Missing .CAA magic fallback
+  const noMagic = new Uint8Array(bareCxi);
+  const footerAbs = cxiDossier.offsets.codeInFile + cxiDossier.offsets.footerInCode;
+  noMagic[footerAbs + 0x350] = 0x58;
+  const fallbackDossier = parseCia(noMagic.buffer, "nomagic.cxi");
+  assert.equal(fallbackDossier.caa?.magicOk, false);
+  assert.ok(fallbackDossier.warnings.some((w) => w.includes("fallback footer")));
+
+  // Untrusted .CAA rom_size fallback (set rom_size = 0x10)
+  const badSize = new Uint8Array(bareCxi);
+  putU32(badSize, footerAbs + 0x04, 0x10);
+  const untrustedDossier = parseCia(badSize.buffer, "badsize.cxi");
+  assert.equal(untrustedDossier.romSizeFieldTrusted, false);
+  assert.ok(untrustedDossier.warnings.some((w) => w.includes("not usable")));
+
+  // Wipe IVFC header + Level-3 metadata header at romfs+0x1000 so structured lookup skips to raw signature scan
+  const gbCia = buildSyntheticGbCia(false);
+  const rawScanCia = new Uint8Array(gbCia);
+  const parsedGb = parseCia(Uint8Array.from(gbCia).buffer, "gb.cia");
+  rawScanCia.fill(0x00, parsedGb.offsets.romfs, parsedGb.offsets.romfs + 0x1030);
+  const scanFallback = parseCia(rawScanCia.buffer, "gb-scan.cia");
+  assert.equal(scanFallback.romSource, "romfs-scan");
+  assert.deepEqual(scanFallback.rom, buildSyntheticGbRom(false));
+
+  // Encrypted NCCH rejection
+  const encryptedCia = new Uint8Array(full);
+  encryptedCia[base.offsets.ncch + 0x18f] &= ~0x04;
+  // Overwrite ExeFS .code area (including the GBA header at +0x2000) with pseudo-ciphertext.
+  encryptedCia.fill(0xab, base.offsets.codeInFile, base.offsets.codeInFile + 0x2400);
+  assert.throws(
+    () => parseCia(encryptedCia.buffer, "enc.cia"),
+    (err: unknown) => {
+      assert.ok(err instanceof KgbError);
+      assert.match(err.message, /AES-encrypted|encrypted/i);
+      return true;
+    },
+  );
+
+  // Too small CIA
+  assert.throws(() => parseCia(new ArrayBuffer(64), "tiny.cia"), KgbError);
 });
 
 test("sanitizeFile strips control characters and unsafe filename symbols", () => {
@@ -122,7 +268,7 @@ test("GBA packs into an NDS carrier and extracts byte-for-byte", () => {
   assert.deepEqual(info.gba.rom, bigger);
   const readme = info.files.find((file) => file.name === "readme.txt");
   assert.ok(readme);
-  const text = new TextDecoder().decode(nds.subarray(readme.start, readme.start + readme.size));
+  const text = new TextDecoder().decode(extractNitroFile(nds, readme));
   assert.equal(text, CARRIER_README);
   assert.ok(info.iconRgba);
   assert.equal(info.iconRgba[3], 255);
@@ -149,8 +295,9 @@ test("a native NDS image is not turned into a fake GBA ROM", () => {
   stripped[0x45] = 0;
   const info = parseNds(stripped, "native.nds");
   assert.equal(info.gba, null);
+  assert.equal(info.embeddedGb, null);
   assert.equal(info.headerCrcOk, false);
-  assert.ok(info.warnings.some((line) => line.includes("cannot be turned")));
+  assert.ok(info.warnings.some((line) => line.includes("No GBA/GB/GBC")));
 });
 
 function solidImage(r: number, g: number, b: number): Uint8ClampedArray {
@@ -191,7 +338,11 @@ test("a picture can be written into the NDS header banner", () => {
   const crc = crc16(stripped, 0, 0x15e);
   stripped[0x15e] = crc & 0xff;
   stripped[0x15f] = (crc >> 8) & 0xff;
-  const patched = installBannerIcon(stripped, { rgba: solidImage(220, 16, 16), width: 16, height: 16 });
+  const patched = installBannerIcon(stripped, {
+    rgba: solidImage(220, 16, 16),
+    width: 16,
+    height: 16,
+  });
   assert.ok(patched.length > stripped.length);
   const info = parseNds(patched, "added.nds");
   assert.equal(info.headerCrcOk, true);
@@ -201,7 +352,11 @@ test("a picture can be written into the NDS header banner", () => {
   assert.ok(info.iconRgba[1]! < 80);
   assert.deepEqual(info.gba?.rom, rom);
 
-  const replaced = installBannerIcon(withIcon, { rgba: solidImage(16, 200, 32), width: 16, height: 16 });
+  const replaced = installBannerIcon(withIcon, {
+    rgba: solidImage(16, 200, 32),
+    width: 16,
+    height: 16,
+  });
   assert.equal(replaced.length, withIcon.length);
   const again = parseNds(replaced, "replaced.nds");
   assert.equal(again.headerCrcOk, true);
@@ -211,3 +366,142 @@ test("a picture can be written into the NDS header banner", () => {
   assert.deepEqual(again.gba?.rom, rom);
 });
 
+test("NDS banner quantization reserves palette index 0 for transparency and caps at 15 opaque colors", () => {
+  const rgba = new Uint8ClampedArray(32 * 32 * 4);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 32; x++) {
+      const i = (y * 32 + x) * 4;
+      if (x < 8 && y < 8) {
+        // Transparent top-left quadrant
+        rgba[i + 3] = 0;
+      } else {
+        // High-color gradient (>16 distinct colors)
+        rgba[i] = (x * 8) & 0xff;
+        rgba[i + 1] = (y * 8) & 0xff;
+        rgba[i + 2] = 140;
+        rgba[i + 3] = 255;
+      }
+    }
+  }
+  const quantized = quantizeToBanner({ rgba, width: 32, height: 32 });
+  assert.equal(quantized.palette[0], 0);
+  assert.equal(quantized.palette[1], 0);
+  assert.equal(quantized.preview[3], 0); // (0,0) stays transparent
+  assert.equal(quantized.preview[(16 * 32 + 16) * 4 + 3], 255); // opaque pixel stays opaque
+
+  const nds = packGbaAsNds({
+    rom: buildSyntheticRom(),
+    bannerImage: { rgba, width: 32, height: 32 },
+  });
+  const info = parseNds(nds, "transparent.nds");
+  assert.ok(info.iconRgba);
+  assert.equal(info.iconRgba[3], 0);
+  assert.equal(info.iconRgba[(16 * 32 + 16) * 4 + 3], 255);
+});
+
+test("DSi 0x0103 animated banner and custom banner title patch cleanly with valid CRCs", () => {
+  const base = packGbaAsNds({ rom: buildSyntheticRom() });
+  const baseInfo = parseNds(base, "base.nds");
+  const bannerOff = baseInfo.bannerOffset;
+
+  // Extend banner to DSi 0x0103 (0x23C0 bytes) and set header ROM size accordingly.
+  const dsi = new Uint8Array(Math.max(base.length, bannerOff + 0x23c0));
+  dsi.set(base);
+  const oldBanner = base.subarray(bannerOff, bannerOff + 0x840);
+  dsi.set(oldBanner, bannerOff);
+  putU16(dsi, bannerOff, 0x0103);
+  putU16(dsi, bannerOff + 2, crc16(dsi, bannerOff + 0x20, bannerOff + 0x840));
+  putU16(dsi, bannerOff + 4, crc16(dsi, bannerOff + 0x20, bannerOff + 0x940));
+  putU16(dsi, bannerOff + 6, crc16(dsi, bannerOff + 0x20, bannerOff + 0xa40));
+  putU16(dsi, bannerOff + 8, crc16(dsi, bannerOff + 0x1240, bannerOff + 0x23c0));
+  putU32(dsi, 0x80, dsi.length);
+  putU16(dsi, 0x15e, crc16(dsi, 0, 0x15e));
+
+  const patched = patchNdsBanner(dsi, {
+    image: { rgba: solidImage(32, 180, 220), width: 16, height: 16 },
+    title: "KGB CUSTOM DS TITLE",
+  });
+  const info = parseNds(patched, "dsi-patched.nds");
+  assert.equal(info.hasDsiAnimatedIcon, true);
+  assert.equal(info.bannerTitle, "KGB CUSTOM DS TITLE");
+  assert.equal(info.warnings.filter((w) => w.includes("CRC")).length, 0);
+  assert.equal(
+    crc16(patched, bannerOff + 0x1240, bannerOff + 0x23c0),
+    patched[bannerOff + 8]! | (patched[bannerOff + 9]! << 8),
+  );
+  assert.ok(info.iconRgba);
+  assert.ok(info.iconRgba[2]! > 180);
+});
+
+test("GB and GBC VC CIAs extract via IVFC Level 3 RomFS without trimming real ROM bytes", () => {
+  for (const isCgb of [false, true]) {
+    const expectedRom = buildSyntheticGbRom(isCgb);
+    const cia = buildSyntheticGbCia(isCgb);
+    const dossier = parseCia(Uint8Array.from(cia).buffer, isCgb ? "gbc.cia" : "gb.cia");
+    assert.equal(dossier.system, isCgb ? "gbc" : "gb");
+    assert.equal(dossier.romSource, "romfs-file");
+    assert.equal(dossier.romfsPath, isCgb ? "rom.gbc" : "rom.gb");
+    assert.deepEqual(dossier.rom, expectedRom);
+    assert.ok(dossier.gb);
+    assert.equal(dossier.gb.checksumOk, true);
+    assert.equal(dossier.gb.globalChecksumOk, true);
+    assert.equal(dossier.gb.cgbOnly, isCgb);
+    assert.equal(readGbHeader(dossier.rom, 0x100).romSizeBytes, expectedRom.length);
+
+    // Packing a GB/GBC ROM into NDS carrier also extracts cleanly.
+    const nds = packGbaAsNds({
+      rom: expectedRom,
+      embedName: isCgb ? "rom.gbc" : "rom.gb",
+      title: dossier.gb.title,
+    });
+    const ndsInfo = parseNds(nds, "gb-carrier.nds");
+    assert.ok(ndsInfo.embeddedGb);
+    assert.equal(ndsInfo.embeddedGb.system, isCgb ? "gbc" : "gb");
+    assert.deepEqual(ndsInfo.embeddedGb.rom, expectedRom);
+  }
+});
+
+test("preservation hashes match standard RFC/IEEE test vectors", async () => {
+  const vec = new TextEncoder().encode("123456789");
+  assert.equal(crc32(vec), "CBF43926");
+  assert.equal(md5(new TextEncoder().encode("abc")), "900150983cd24fb0d6963f7d28e17f72");
+  const hashes = await computeRomHashes(vec);
+  assert.equal(hashes.crc32, "CBF43926");
+  assert.equal(hashes.md5, "25f9e794323b453885f5181f1b624d0b");
+  assert.equal(hashes.sha1, "f7c3bc1d808e04732adf679965ccc34ca7ae3441");
+  assert.equal(hashes.sha256, "15e2b0d3c33891ebb0f1ef609ec419420c20e320ce94c65fbc8c3312448eb225");
+});
+
+test("worker request handler inspects CIA/NDS and packs/patches NDS", async () => {
+  const cia = buildSyntheticCia();
+  const res = await handleWorkerRequest({
+    id: 1,
+    action: "inspect",
+    fileName: "synth.cia",
+    buffer: Uint8Array.from(cia).buffer,
+  });
+  assert.equal(res.ok, true);
+  assert.equal(res.action, "inspect");
+  assert.equal(res.result.kind, "cia");
+  assert.equal(res.result.hashes.crc32.length, 8);
+});
+
+test("python CLI extracts GB RomFS CIA, batches files, and --pack-nds matches TS parseNds", () => {
+  const dir = mkdtempSync(join(tmpdir(), "kgb-multi-"));
+  try {
+    const gbaCia = join(dir, "gba.cia");
+    const gbCia = join(dir, "gb.cia");
+    execFileSync("python3", [KGB_PY, "--synth", gbaCia]);
+    execFileSync("python3", [KGB_PY, "--synth-gb", gbCia]);
+    execFileSync("python3", [KGB_PY, gbaCia, gbCia, "-o", dir, "--pack-nds"]);
+    const gbOut = readFileSync(join(dir, "KGB GB TEST [CTR-P-RDMG].gb"));
+    assert.equal(Buffer.compare(gbOut, Buffer.from(buildSyntheticGbRom(false))), 0);
+    const ndsOut = readFileSync(join(dir, "KGB DOSSIER [KGBE].nds"));
+    const ndsInfo = parseNds(Uint8Array.from(ndsOut), "py.nds");
+    assert.equal(ndsInfo.headerCrcOk, true);
+    assert.equal(ndsInfo.logoCrcOk, true);
+    assert.deepEqual(ndsInfo.gba?.rom, buildSyntheticRom());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

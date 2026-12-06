@@ -1,4 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&display=swap");
+@import "@fontsource-variable/nunito";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
 
 @theme {
@@ -14,7 +15,15 @@
   --color-green: #3aaa4a;
   --color-gold: #f6d34a;
   --color-shell: #3c4a62;
-  --font-sans: "Nunito", "Trebuchet MS", "Segoe UI", sans-serif;
+  --color-bezel: #232c3d;
+  --color-bezel-deep: #171e2b;
+  --color-checker-a: #e8eef7;
+  --color-checker-b: #ffffff;
+  --color-checker-dark-a: #273245;
+  --color-checker-dark-b: #1b2332;
+  --font-sans: "Nunito Variable", "Nunito", "Trebuchet MS", "Segoe UI", sans-serif;
+  --font-mono:
+    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 14px;
 }
 
@@ -36,6 +45,7 @@
     background-attachment: fixed;
     color: var(--color-ink);
     font-family: var(--font-sans);
+    scrollbar-color: var(--color-line) var(--color-line-lite);
   }
 
   ::selection {
@@ -69,7 +79,10 @@
     border-radius: 12px;
     font-weight: 800;
     line-height: 1.2;
-    transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+    transition:
+      transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .btn:disabled {
@@ -112,6 +125,43 @@
     border: 3px solid transparent;
   }
 
+  .checker-light {
+    background-color: var(--color-checker-b);
+    background-image:
+      linear-gradient(45deg, var(--color-checker-a) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--color-checker-a) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--color-checker-a) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--color-checker-a) 75%);
+    background-size: 16px 16px;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+  }
+
+  .checker-dark {
+    background-color: var(--color-checker-dark-b);
+    background-image:
+      linear-gradient(45deg, var(--color-checker-dark-a) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--color-checker-dark-a) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--color-checker-dark-a) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--color-checker-dark-a) 75%);
+    background-size: 16px 16px;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+  }
+
+  .mgba-stage canvas {
+    width: 100%;
+    height: auto;
+    max-height: 62vh;
+    image-rendering: pixelated;
+  }
+
   @media (hover: hover) and (pointer: fine) {
     .btn-primary:hover:not(:disabled) {
       background: #b52d24;
@@ -122,7 +172,7 @@
     }
 
     .menu-off:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--color-field) 72%, transparent);
+      background: color-mix(in srgb, var(--color-field) 76%, transparent);
       border-color: color-mix(in srgb, var(--color-line) 45%, transparent);
     }
   }
@@ -130,6 +180,10 @@
 
 @utility pixelated {
   image-rendering: pixelated;
+}
+
+@utility tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {
