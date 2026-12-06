@@ -1,7 +1,8 @@
-import { Download, FileCode2 } from "lucide-react";
+import { Copy, Download, FileCode2, Play } from "lucide-react";
 import { dossierLog, formatBytes, ghostingLabel, hex } from "@/lib/kgb/format";
+import type { RomHashes } from "@/lib/kgb/hash";
 import type { Dossier } from "@/lib/kgb/types";
-import { Action, IconPlate, LutStrip, Stat } from "./shared";
+import { Action, HashPanel, IconPlate, LutStrip, Stat } from "./shared";
 
 export function CiaView({
   dossier,
@@ -9,33 +10,47 @@ export function CiaView({
   setTrim,
   trimmedCount,
   outSize,
-  sha,
+  hashes,
   onRom,
   onJson,
   onFooter,
   onIcon,
+  onPlay,
+  onCopied,
 }: {
   dossier: Dossier;
   trim: boolean;
   setTrim: (value: boolean) => void;
   trimmedCount: number;
   outSize: number;
-  sha: string;
+  hashes: RomHashes | null;
   onRom: () => void;
   onJson: () => void;
   onFooter: () => void;
   onIcon: () => void;
+  onPlay: () => void;
+  onCopied?: (msg: string) => void;
 }) {
   const log = dossierLog(dossier);
-  const offsets: [string, string][] = [
-    ["CIA header", hex(dossier.offsets.ciaHeader)],
-    ["NCCH", hex(dossier.offsets.ncch)],
-    ["ExeFS", hex(dossier.offsets.exefs)],
-    ["ROM start", hex(dossier.offsets.romStartInCode)],
-    ["ROM in file", dossier.offsets.romInFile !== null ? hex(dossier.offsets.romInFile) : "BLZ compressed"],
-    [".CAA footer", hex(dossier.offsets.footerInCode)],
-    ["Icon", dossier.offsets.iconInFile >= 0 ? hex(dossier.offsets.iconInFile) : "None"],
-  ];
+  const offsets: [string, string][] =
+    dossier.system === "gba"
+      ? [
+          ["CIA header", hex(dossier.offsets.ciaHeader)],
+          ["NCCH", hex(dossier.offsets.ncch)],
+          ["ExeFS", hex(dossier.offsets.exefs)],
+          ["ROM start", hex(dossier.offsets.romStartInCode)],
+          ["ROM in file", dossier.offsets.romInFile !== null ? hex(dossier.offsets.romInFile) : "BLZ compressed"],
+          [".CAA footer", hex(dossier.offsets.footerInCode)],
+          ["Icon", dossier.offsets.iconInFile >= 0 ? hex(dossier.offsets.iconInFile) : "None"],
+        ]
+      : [
+          ["CIA header", hex(dossier.offsets.ciaHeader)],
+          ["NCCH", hex(dossier.offsets.ncch)],
+          ["ExeFS", hex(dossier.offsets.exefs)],
+          ["RomFS", hex(dossier.offsets.romfs)],
+          ["Source", dossier.romSource],
+          ["Icon", dossier.offsets.iconInFile >= 0 ? hex(dossier.offsets.iconInFile) : "None"],
+        ];
 
   const romTitle = dossier.smdh?.short || dossier.gba?.title || dossier.gb?.title || "Untitled";
   const romCode = dossier.gba?.gameCode || dossier.gb?.manufacturerCode || dossier.productCode || "----";
@@ -71,16 +86,23 @@ export function CiaView({
   return (
     <div className="flex flex-col gap-4">
       {dossier.encrypted && (
-        <p className="window px-4 py-3 text-sm font-bold text-red">This CIA looks encrypted. The ROM may not be playable.</p>
+        <p className="window px-4 py-3 text-sm font-bold text-red">
+          This CIA looks encrypted (NoCrypto clear). Decrypt with GodMode9 if the ROM bytes are unusable.
+        </p>
       )}
 
       <section className="window p-4">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
           <IconPlate rgba={dossier.iconRgba} size={48} empty="No icon" />
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-bold text-muted">{dossier.fileName}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate text-xs font-bold text-muted">{dossier.fileName}</p>
+              <span className="rounded-md bg-gold px-2 py-0.5 font-mono text-xs font-extrabold text-ink uppercase">
+                {dossier.system}
+              </span>
+            </div>
             <h2 className="mt-1 text-2xl font-extrabold leading-tight">{romTitle}</h2>
-            <p className="font-extrabold text-line">{romCode}</p>
+            <p className="font-mono text-sm font-extrabold text-line">{romCode}</p>
             <p className="mt-2 text-sm font-semibold text-muted">{dossier.smdh?.publisher || "Publisher unknown"}</p>
           </div>
         </div>
@@ -110,15 +132,18 @@ export function CiaView({
             </span>
           </label>
         )}
-        <div className={(dossier.system === "gba" ? "mt-4 " : "") + "grid grid-cols-1 gap-2 sm:grid-cols-2"}>
+        <div className={(dossier.system === "gba" ? "mt-4 " : "") + "grid grid-cols-1 gap-2 sm:grid-cols-3"}>
           <Action icon={<Download className="size-4" />} onClick={onRom} primary>
             Download .{dossier.system}
+          </Action>
+          <Action icon={<Play className="size-4" />} onClick={onPlay}>
+            Play in browser
           </Action>
           <Action icon={<Download className="size-4" />} onClick={onIcon} disabled={!dossier.iconRgba}>
             Download icon
           </Action>
         </div>
-        <p className="mt-3 break-all text-xs font-semibold text-muted">SHA-256 {sha || "Computing..."}</p>
+        <HashPanel hashes={hashes} onCopied={onCopied} />
       </section>
 
       <details className="window px-4 py-3">
@@ -127,7 +152,7 @@ export function CiaView({
           {offsets.map(([label, value]) => (
             <div key={label} className="rounded-lg bg-line-lite px-3 py-2">
               <p className="text-xs font-bold text-muted">{label}</p>
-              <p className="text-sm font-extrabold text-line-deep">{value}</p>
+              <p className="font-mono text-sm font-extrabold tabular-nums text-line-deep">{value}</p>
             </div>
           ))}
         </div>
@@ -139,10 +164,28 @@ export function CiaView({
             </p>
           </>
         )}
-        <pre className="mt-3 max-h-64 overflow-auto rounded-lg bg-line-lite p-3 text-xs leading-relaxed">{log.join("\n")}</pre>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          <p className="text-xs font-extrabold text-line-deep">Extraction log</p>
+          <button
+            type="button"
+            onClick={() => {
+              navigator.clipboard
+                ?.writeText(log.join("\n"))
+                .then(() => onCopied?.("Copied extraction log"))
+                .catch(() => {});
+            }}
+            className="inline-flex min-h-8 items-center gap-1 rounded-md border border-line/40 bg-line-lite px-2.5 text-xs font-extrabold text-line-deep"
+          >
+            <Copy className="size-3.5" aria-hidden="true" />
+            Copy log
+          </button>
+        </div>
+        <pre className="mt-2 max-h-64 overflow-auto rounded-lg bg-line-lite p-3 font-mono text-xs leading-relaxed">
+          {log.join("\n")}
+        </pre>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <Action icon={<FileCode2 className="size-4" />} onClick={onJson}>
-            Download save config
+            Download metadata JSON
           </Action>
           {dossier.caa && (
             <Action icon={<Download className="size-4" />} onClick={onFooter}>
