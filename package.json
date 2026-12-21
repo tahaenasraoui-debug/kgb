@@ -47,7 +47,7 @@
     "@types/react-dom": "^19.2.0",
     "@types/three": "^0.188.0",
     "eslint": "^9.20.0",
-    "eslint-config-prettier": "^10.1.1",
+    "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-react-hooks": "^5.2.0",
     "eslint-plugin-react-refresh": "^0.4.20",
     "globals": "^15.15.0",
