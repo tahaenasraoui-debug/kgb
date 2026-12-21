@@ -2,7 +2,7 @@ import { crc16 } from "./crc16.ts";
 import { looksLikeGb, readGbHeader, type GbHeader } from "./gb.ts";
 import { readGbaHeader } from "./gba.ts";
 import {
-  BRASS,
+  FRAME,
   DUST,
   FRAME_BYTES,
   INK,
@@ -229,7 +229,7 @@ export type CarrierInput = {
   iconRgba?: Uint8ClampedArray | null;
   /**
    * Picture written into the banner the header points at (+0x68).
-   * Omitted keeps the text seal (game code on a brass border).
+   * Omitted keeps the text seal (game code in a light frame).
    */
   bannerImage?: RgbaImage | null;
 };
@@ -506,7 +506,7 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
 }
 
 // Index 0 is transparent per GBATEK 4bpp NDS banner specification.
-const ICON_PALETTE = [0x0000, INK, BRASS, PAPER, STAMP, DUST, rgb555(0x17, 0x19, 0x10)];
+const ICON_PALETTE = [0x0000, INK, FRAME, PAPER, STAMP, DUST, rgb555(0x17, 0x19, 0x10)];
 
 function glyphBits(ch: string): number[] {
   const rows: Record<string, number[]> = {

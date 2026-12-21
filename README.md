@@ -2,7 +2,7 @@
 
 # KGB
 
-**Extract GBA, GB, and GBC ROMs from 3DS Virtual Console `.cia` files, verify preservation hashes, pack DS `.nds` title cards, patch DS icons, and play right in your browser.**
+**Get your GBA, GB and GBC games back out of 3DS Virtual Console `.cia` files. Convert a whole batch in your browser, play them, or pack them into DS `.nds` title cards.**
 
 [![CI](https://github.com/tahaenasraoui-debug/kgb/actions/workflows/ci.yml/badge.svg)](https://github.com/tahaenasraoui-debug/kgb/actions/workflows/ci.yml)
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Vercel-000000?logo=vercel)](https://kgb-theta.vercel.app)
@@ -18,12 +18,13 @@ Files stay in your browser (or local terminal). Nothing is uploaded, and no exte
 
 ## Features
 
-- **Zero-upload Web Worker pipeline + Batch queue:** Drop one or many `.cia`, `.cxi`, `.gba`, `.gb`, `.gbc`, or `.nds` files, or try the built-in **Try GBA .cia** and **Try GB .cia** synthetic injectors immediately.
+- **Batch conversion:** Drop as many `.cia`, `.cxi`, `.gba`, `.gb`, `.gbc`, or `.nds` files as you like. They convert one at a time in a Web Worker, a broken file never stops the rest, and you can click each cartridge to download its game or take everything as one ZIP (ROMs, DS files, or both).
+- **3D stage:** Cartridges leave a 3DS-style console, pass through a portal and come out as GBA or GB cartridges. A second portal turns them into DS cards. The models are generic, with no logos or game art. Rendering stops when nothing moves, and the page works fully without WebGL or with reduced motion.
 - **GBA VC (`AGB_FIRM`) CIA/CXI extraction:** Parses decrypted (`NoCrypto`) injects, strips boot preambles, decompresses BLZ `.code`, decodes the `0x360`-byte `.CAA` footer (save chip, RTC flag, LCD ghosting, sleep combo, and video LUT), trims optional trailing `0xFF` padding, and exports `.gba`, 48x48 SMDH PNG icons, `.caa.json`, and `.caa.bin`.
 - **GB & GBC VC RomFS extraction:** Parses 3DS IVFC Level-3 RomFS metadata (with raw signature scan fallback) to extract bank-exact `.gb` and `.gbc` ROMs alongside SMDH icons and headers.
 - **Preservation Digests:** Computes `CRC32`, `MD5`, `SHA-1`, and `SHA-256` digests in-browser and in CLI for No-Intro / preservation verification.
 - **In-Browser Handheld Player:** Plays extracted or standalone `.gba`, `.gb`, and `.gbc` ROMs locally via `@wasm-gaming/mgba-wasm` (`MPL-2.0`) with 4 OPFS save-state slots, battery saves, LCD blending, pixel grid, PNG screenshots, keyboard/gamepad bindings, and touch controls.
-- **DS Title Card Packing & Banner Studio:** Packs GBA/GB/GBC ROMs inside valid `.nds` carrier binaries with editable card metadata and dual-screen previews. On existing `.nds`/`.srl` ROMs, explores/extracts NitroFS files and patches `32x32` 4bpp icons (correctly reserving index `0` for transparency and updating DSi `0x0103` animated banner slots) plus Home Menu banner titles.
+- **DS Title Card Packing & Banner Studio:** Packs GBA/GB/GBC ROMs inside valid `.nds` carrier binaries with editable card metadata and dual-screen previews. The DS shows the card and stores the ROM; it does not run the game. On existing `.nds`/`.srl` ROMs, explores/extracts NitroFS files and patches `32x32` 4bpp icons (correctly reserving index `0` for transparency and updating DSi `0x0103` animated banner slots) plus Home Menu banner titles.
 - **Python 3 CLI (`public/kgb.py`):** Zero-dependency stdlib CLI synchronized with the TypeScript parsers for single or batch CIA extraction, NDS inspection/extraction, and DS carrier packing.
 
 ## Scope & Legal Notes
@@ -78,7 +79,9 @@ python3 public/kgb.py --self-test
 
 ## Architecture
 
-- `src/components/kgb-app.tsx` & `src/components/kgb/`: Multi-file queue, dropzone, CIA/ROM dossiers, hash panel, DS carrier packer, NitroFS explorer, DS Banner Studio, mGBA emulator shell, and CLI viewer.
+- `src/components/kgb-app.tsx` & `src/components/kgb/`: Page layout, game list, CIA/ROM/NDS detail views, DS carrier packer, mGBA emulator shell, and CLI viewer. `games.ts` holds the file and naming logic.
+- `src/components/kgb/stage/`: The Three.js portal scene, loaded only when needed.
+- `src/lib/kgb/zip.ts`: Store-only ZIP writer for batch downloads.
 - `src/lib/kgb/`: Binary parsers, encoders, hashes, and Web Worker bridge (`parse.ts`, `romfs.ts`, `gb.ts`, `gba.ts`, `blz.ts`, `smdh.ts`, `nds.ts`, `screen.ts`, `crc16.ts`, `hash.ts`, `format.ts`, `synthetic.ts`, `worker.ts`, `worker-client.ts`).
 - `public/kgb.py`: Standalone Python 3 CLI kept in schema and format lockstep with `src/lib/kgb/`.
 - `scripts/sync-mgba.mjs`: Syncs `mgba.js` & `mgba.wasm` from `@wasm-gaming/mgba-wasm` into `public/mgba/`.

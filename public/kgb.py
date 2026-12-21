@@ -926,9 +926,9 @@ def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", vers
     banner = bytearray(0x840)
     put_u16(banner, 0, 1)
     ink = rgb555(0x0E, 0x0F, 0x0C)
-    brass = rgb555(0xD6, 0xB2, 0x5E)
+    frame = rgb555(0xCB, 0xD0, 0xD7)
     put_u16(banner, 0x220 + 2, ink)
-    put_u16(banner, 0x220 + 4, brass)
+    put_u16(banner, 0x220 + 4, frame)
     for tile in range(16):
         base = 0x20 + tile * 32
         for y in range(8):
@@ -1027,24 +1027,17 @@ def write_png(path: Path, rgba: bytes, w: int, h: int) -> None:
 
 
 def synthetic_icon_rgba() -> bytes:
+    """The KGB mark: a "K" on a game card with one clipped corner. Matches synthetic.ts."""
     rgba = bytearray(48 * 48 * 4)
-    brass = bytes((0xD6, 0xB2, 0x5E, 255))
-    ink = bytes((0x1A, 0x1C, 0x14, 255))
-    stamp = bytes((0xC4, 0x45, 0x36, 255))
-    paper = bytes((0xE6, 0xE1, 0xD3, 255))
+    red = bytes((0xCF, 0x33, 0x20, 255))
+    white = bytes((255, 255, 255, 255))
+    shell = bytes((0xCB, 0xD0, 0xD7, 255))
     for y in range(48):
         for x in range(48):
-            border = x < 2 or y < 2 or x >= 46 or y >= 46
-            inner = 4 <= x < 44 and 4 <= y < 44 and (x < 6 or y < 6 or x >= 42 or y >= 42)
-            bar = 20 <= y < 28 and 8 <= x < 40 and ((8 <= x < 14) or (18 <= x < 24) or (28 <= x < 40))
-            mark = (not bar) and 16 <= y < 32 and 6 <= x < 42
-            px = ink
-            if border or inner:
-                px = brass
-            elif bar:
-                px = paper
-            elif mark:
-                px = stamp
+            clipped = x - y > 36
+            reach = 18 + abs(2 * y - 47) / 2
+            letter = 10 <= y < 38 and (11 <= x < 18 or reach <= x < reach + 8)
+            px = shell if clipped else white if letter else red
             i = (y * 48 + x) * 4
             rgba[i : i + 4] = px
     return bytes(rgba)

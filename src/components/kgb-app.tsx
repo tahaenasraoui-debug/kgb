@@ -1,85 +1,65 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Download,
-  FileArchive,
-  Gamepad2,
-  Layers,
-  ShieldCheck,
-  Sparkles,
-  Terminal,
-  TriangleAlert,
-  Upload,
-  X,
-} from "lucide-react";
+import { ArrowLeft, Download, Plus } from "lucide-react";
 import { CarrierPanel } from "@/components/kgb/carrier-panel";
 import { CiaView } from "@/components/kgb/cia-view";
 import { CliPanel } from "@/components/kgb/cli-panel";
 import { EmulatorPlayer } from "@/components/kgb/emulator-player";
 import { bytesToBlob, downloadBlob, readImageFile, rgbaToPng } from "@/components/kgb/file-helpers";
-import { GbaView } from "@/components/kgb/gba-view";
-import { NdsView } from "@/components/kgb/nds-view";
-import { TabButton } from "@/components/kgb/shared";
+import { GameList } from "@/components/kgb/game-list";
 import {
-  caaJson,
-  ndsDownloadName,
-  romDownloadNameForSystem,
-  trimTrailingFf,
-} from "@/lib/kgb/format";
-import type { GbHeader } from "@/lib/kgb/gb";
-import { readGbaHeader } from "@/lib/kgb/gba";
+  carrierInput,
+  carrierLabel,
+  fileStem,
+  gameTitle,
+  heldRom,
+  inspectSource,
+  romFile,
+  type FileSource,
+  type Game,
+} from "@/components/kgb/games";
+import { GbaView } from "@/components/kgb/gba-view";
+import { Logo } from "@/components/kgb/logo";
+import { NdsView } from "@/components/kgb/nds-view";
+import { PortalStage, type StageGame } from "@/components/kgb/stage/portal-stage";
+import type { StageAct } from "@/components/kgb/stage/scene";
+import { caaJson, ndsDownloadName, trimTrailingFf } from "@/lib/kgb/format";
 import { computeRomHashes, type RomHashes } from "@/lib/kgb/hash";
 import {
   extractNitroFile,
   previewHeaderIcon,
   squareImage,
   type NdsFile,
-  type NdsInfo,
   type RgbaImage,
 } from "@/lib/kgb/nds";
 import { renderCarrierScreens, type CarrierLabel } from "@/lib/kgb/screen";
-import { buildSyntheticCia, buildSyntheticGbCia } from "@/lib/kgb/synthetic";
-import { KgbError, type Dossier, type RomSystem } from "@/lib/kgb/types";
-import { inspectInWorker, packNdsInWorker, patchNdsInWorker } from "@/lib/kgb/worker-client";
+import { packNdsInWorker, patchNdsInWorker } from "@/lib/kgb/worker-client";
+import { ZipBuilder } from "@/lib/kgb/zip";
 
-type Tab = "dossier" | "play" | "cli";
+type View = "games" | "play" | "cli";
+type ZipContents = "rom" | "nds" | "both";
+type Progress = { done: number; total: number };
 
-type Loaded =
-  | { kind: "cia"; dossier: Dossier; hashes: RomHashes }
-  | { kind: "gba"; fileName: string; rom: Uint8Array; hashes: RomHashes }
-  | {
-      kind: "gb";
-      fileName: string;
-      system: "gb" | "gbc";
-      rom: Uint8Array;
-      header: GbHeader;
-      hashes: RomHashes;
-    }
-  | { kind: "nds"; info: NdsInfo; rom: Uint8Array; hashes: RomHashes | null };
+const ACCEPT = ".cia,.cxi,.app,.gba,.agb,.gb,.gbc,.sgb,.nds,.srl,application/octet-stream";
+const REPO_URL = "https://github.com/tahaenasraoui-debug/kgb";
 
-type QueueItem = {
-  id: string;
-  fileName: string;
-  system: RomSystem | "nds" | "err";
-  loaded?: Loaded;
-  error?: string;
-  errorNotes?: string[];
-};
-
-let queueSeq = 1;
-
-function nextId(): string {
-  return `kgb-${queueSeq++}`;
-}
+const CONVERSIONS: [string, string][] = [
+  [".cia or .cxi", "The .gba, .gb or .gbc game inside, with its icon and save type"],
+  [".gba, .gb or .gbc", "A .nds file that shows a title card on a DS and stores the ROM"],
+  [".nds", "Any game stored inside, every other file, and a new menu icon or title"],
+];
 
 export function KgbApp() {
-  const [queue, setQueue] = useState<QueueItem[]>([]);
+  const [games, setGames] = useState<Game[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [busyCount, setBusyCount] = useState(0);
+  const [batch, setBatch] = useState<Progress | null>(null);
+  const [zipping, setZipping] = useState<Progress | null>(null);
+  const [zipContents, setZipContents] = useState<ZipContents>("rom");
+  const [act, setAct] = useState<StageAct>("rom");
+  const [view, setView] = useState<View>("games");
   const [packing, setPacking] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [trim, setTrim] = useState(false);
   const [trimmedHashes, setTrimmedHashes] = useState<RomHashes | null>(null);
-  const [tab, setTab] = useState<Tab>("dossier");
   const [script, setScript] = useState("");
   const [copied, setCopied] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -92,425 +72,272 @@ export function KgbApp() {
   const [bannerTitleDraft, setBannerTitleDraft] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const activeItem = useMemo(
-    () => queue.find((item) => item.id === activeId) ?? queue[0] ?? null,
-    [activeId, queue],
+  const active = useMemo(
+    () => games.find((game) => game.id === activeId) ?? games[0] ?? null,
+    [activeId, games],
   );
-  const loaded = activeItem?.loaded ?? null;
-  const error = activeItem?.error ?? null;
-  const errorNotes = activeItem?.errorNotes ?? [];
+  const loaded = active?.loaded ?? null;
+  const dossier = loaded?.kind === "cia" ? loaded.dossier : null;
+  const started = games.length > 0 || batch !== null;
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2200);
+    window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2600);
   }, []);
 
-  const dossier = loaded?.kind === "cia" ? loaded.dossier : null;
+  const select = useCallback((id: string) => {
+    setActiveId(id);
+    setPickedIcon(null);
+    setIconNote(null);
+  }, []);
+
   const trimmed = useMemo(
-    () => (dossier && dossier.system === "gba" ? trimTrailingFf(dossier.rom) : null),
+    () => (dossier?.system === "gba" ? trimTrailingFf(dossier.rom) : null),
     [dossier],
   );
-  const ciaRom = trim && trimmed ? trimmed.bytes : dossier?.rom;
   const trimmedCount = trimmed?.trimmed ?? 0;
+  const activeRom = useMemo(() => {
+    if (!loaded) return null;
+    return trim && trimmed ? trimmed.bytes : (heldRom(loaded)?.rom ?? null);
+  }, [loaded, trim, trimmed]);
 
   useEffect(() => {
-    if (!trim || !ciaRom || !dossier || dossier.system !== "gba" || trimmedCount === 0) {
-      setTrimmedHashes(null);
-      return;
-    }
-    let cancel = false;
-    void computeRomHashes(ciaRom).then((h) => {
-      if (!cancel) setTrimmedHashes(h);
+    setTrimmedHashes(null);
+    if (!trim || !trimmed || trimmedCount === 0) return;
+    let cancelled = false;
+    void computeRomHashes(trimmed.bytes).then((hashes) => {
+      if (!cancelled) setTrimmedHashes(hashes);
     });
     return () => {
-      cancel = true;
+      cancelled = true;
     };
-  }, [ciaRom, dossier, trim, trimmedCount]);
+  }, [trim, trimmed, trimmedCount]);
 
-  const activeHashes = useMemo(() => {
-    if (!loaded) return null;
-    if (loaded.kind === "cia" && trim && trimmedHashes) return trimmedHashes;
-    return loaded.hashes;
-  }, [loaded, trim, trimmedHashes]);
+  const activeHashes = trim && trimmedCount > 0 ? trimmedHashes : (loaded?.hashes ?? null);
 
-  const playable = useMemo<{
-    rom: Uint8Array;
-    title: string;
-    system: RomSystem;
-    hint: string;
-  } | null>(() => {
-    if (!loaded) return null;
-    if (loaded.kind === "cia") {
-      const rom = ciaRom ?? loaded.dossier.rom;
-      const title =
-        loaded.dossier.smdh?.short ||
-        loaded.dossier.gba?.title ||
-        loaded.dossier.gb?.title ||
-        loaded.dossier.fileName;
-      return {
-        rom,
-        title,
-        system: loaded.dossier.system,
-        hint: loaded.dossier.titleId || loaded.dossier.fileName,
-      };
-    }
-    if (loaded.kind === "gba") {
-      const header = readGbaHeader(loaded.rom);
-      return {
-        rom: loaded.rom,
-        title: header.title || loaded.fileName,
-        system: "gba",
-        hint: header.gameCode || loaded.fileName,
-      };
-    }
-    if (loaded.kind === "gb") {
-      return {
-        rom: loaded.rom,
-        title: loaded.header.title || loaded.fileName,
-        system: loaded.system,
-        hint: loaded.header.manufacturerCode || loaded.fileName,
-      };
-    }
-    if (loaded.kind === "nds") {
-      if (loaded.info.gba) {
-        return {
-          rom: loaded.info.gba.rom,
-          title: loaded.info.gba.header.title || loaded.info.bannerTitle || loaded.info.title,
-          system: "gba",
-          hint: loaded.info.gameCode || loaded.info.fileName,
-        };
-      }
-      if (loaded.info.embeddedGb) {
-        return {
-          rom: loaded.info.embeddedGb.rom,
-          title:
-            loaded.info.embeddedGb.header.title || loaded.info.bannerTitle || loaded.info.title,
-          system: loaded.info.embeddedGb.system,
-          hint: loaded.info.gameCode || loaded.info.fileName,
-        };
-      }
-    }
-    return null;
-  }, [ciaRom, loaded]);
+  const playable = useMemo(() => {
+    const held = loaded ? heldRom(loaded) : null;
+    if (!loaded || !held || !activeRom) return null;
+    // These hints name the browser save folder, so changing them would orphan existing saves.
+    const hint =
+      loaded.kind === "cia"
+        ? loaded.dossier.titleId || loaded.dossier.fileName
+        : loaded.kind === "nds"
+          ? loaded.info.gameCode || loaded.info.fileName
+          : held.code || loaded.fileName;
+    return { rom: activeRom, title: held.title, system: held.system, hint };
+  }, [activeRom, loaded]);
 
-  const baseCarrier = useMemo<{ rom: Uint8Array; label: CarrierLabel } | null>(() => {
-    if (!loaded || loaded.kind === "nds") return null;
-    if (loaded.kind === "cia") {
-      const rom = ciaRom ?? loaded.dossier.rom;
-      if (loaded.dossier.gba) {
-        return {
-          rom,
-          label: {
-            title: loaded.dossier.smdh?.short || loaded.dossier.gba.title,
-            gameCode: loaded.dossier.gba.gameCode,
-            maker: loaded.dossier.gba.maker,
-            version: loaded.dossier.gba.version,
-            bytes: rom.length,
-            checksumOk: loaded.dossier.gba.checksumOk,
-            embedName: "rom.gba",
-            iconRgba: loaded.dossier.iconRgba,
-          },
-        };
-      }
-      if (loaded.dossier.gb) {
-        return {
-          rom,
-          label: {
-            title: loaded.dossier.smdh?.short || loaded.dossier.gb.title,
-            gameCode:
-              loaded.dossier.gb.manufacturerCode || loaded.dossier.productCode.slice(-4) || "GBVC",
-            maker: loaded.dossier.gb.newLicensee || "01",
-            version: loaded.dossier.gb.version,
-            bytes: rom.length,
-            checksumOk: loaded.dossier.gb.checksumOk,
-            embedName: `rom.${loaded.dossier.system}`,
-            iconRgba: loaded.dossier.iconRgba,
-          },
-        };
-      }
-    }
-    if (loaded.kind === "gba") {
-      const header = readGbaHeader(loaded.rom);
-      return {
-        rom: loaded.rom,
-        label: {
-          title: header.title,
-          gameCode: header.gameCode,
-          maker: header.maker,
-          version: header.version,
-          bytes: loaded.rom.length,
-          checksumOk: header.checksumOk,
-          embedName: "rom.gba",
-          iconRgba: null,
-        },
-      };
-    }
-    if (loaded.kind === "gb") {
-      return {
-        rom: loaded.rom,
-        label: {
-          title: loaded.header.title,
-          gameCode: loaded.header.manufacturerCode || (loaded.system === "gbc" ? "GBC0" : "DMG0"),
-          maker: loaded.header.newLicensee || "01",
-          version: loaded.header.version,
-          bytes: loaded.rom.length,
-          checksumOk: loaded.header.checksumOk,
-          embedName: `rom.${loaded.system}`,
-          iconRgba: null,
-        },
-      };
-    }
-    return null;
-  }, [ciaRom, loaded]);
-
-  useEffect(() => {
-    if (baseCarrier) {
-      setCustomTitle(baseCarrier.label.title);
-      setCustomCode(baseCarrier.label.gameCode);
-      setCustomMaker(baseCarrier.label.maker || "01");
-    }
-    if (loaded?.kind === "nds") {
-      setBannerTitleDraft(loaded.info.bannerTitle || loaded.info.title);
-    }
-  }, [baseCarrier, loaded]);
-
-  const carryLabel = useMemo<CarrierLabel | null>(() => {
-    if (!baseCarrier) return null;
-    return {
-      ...baseCarrier.label,
-      title: customTitle.trim() || baseCarrier.label.title,
-      gameCode: customCode.trim() || baseCarrier.label.gameCode,
-      maker: customMaker.trim() || baseCarrier.label.maker,
-    };
-  }, [baseCarrier, customCode, customMaker, customTitle]);
-
-  const screens = useMemo(
-    () => (carryLabel ? renderCarrierScreens(carryLabel) : null),
-    [carryLabel],
-  );
-
-  const bannerSource = useMemo(() => {
-    if (!headerIcon) return null;
-    return pickedIcon?.image ?? squareImage(carryLabel?.iconRgba) ?? null;
-  }, [carryLabel, headerIcon, pickedIcon]);
-
-  const carrierBadge = carryLabel?.embedName?.endsWith(".gbc")
-    ? "GBC"
-    : carryLabel?.embedName?.endsWith(".gb")
-      ? "GB"
-      : "GBA";
-
-  const headerPreview = useMemo(
-    () => (carryLabel ? previewHeaderIcon(carryLabel.gameCode, bannerSource, carrierBadge) : null),
-    [bannerSource, carrierBadge, carryLabel],
+  const baseLabel = useMemo(
+    () => (loaded && activeRom ? carrierLabel(loaded, activeRom) : null),
+    [activeRom, loaded],
   );
 
   useEffect(() => {
-    if (tab !== "cli" || script) return;
+    if (baseLabel) {
+      setCustomTitle(baseLabel.title);
+      setCustomCode(baseLabel.gameCode);
+      setCustomMaker(baseLabel.maker || "01");
+    }
+    if (loaded?.kind === "nds") setBannerTitleDraft(loaded.info.bannerTitle || loaded.info.title);
+  }, [baseLabel, loaded]);
+
+  const label = useMemo<CarrierLabel | null>(
+    () =>
+      baseLabel && {
+        ...baseLabel,
+        title: customTitle.trim() || baseLabel.title,
+        gameCode: customCode.trim() || baseLabel.gameCode,
+        maker: customMaker.trim() || baseLabel.maker,
+      },
+    [baseLabel, customCode, customMaker, customTitle],
+  );
+  const screens = useMemo(() => (label ? renderCarrierScreens(label) : null), [label]);
+  const bannerImage = useMemo(
+    () => (headerIcon ? (pickedIcon?.image ?? squareImage(label?.iconRgba)) : null),
+    [headerIcon, label, pickedIcon],
+  );
+  const iconPreview = useMemo(() => {
+    if (!label) return null;
+    const badge = (label.embedName ?? "rom.gba").split(".").pop()!.toUpperCase();
+    return previewHeaderIcon(label.gameCode, bannerImage, badge);
+  }, [bannerImage, label]);
+
+  const stageGames = useMemo<StageGame[]>(
+    () =>
+      games.flatMap((game) => {
+        const held = game.loaded && game.loaded.kind !== "nds" ? heldRom(game.loaded) : null;
+        if (!held) return [];
+        return [
+          {
+            id: game.id,
+            title: held.title,
+            system: held.system,
+            color: game.color,
+            converted: game.loaded?.kind === "cia",
+          },
+        ];
+      }),
+    [games],
+  );
+
+  useEffect(() => {
+    if (view !== "cli" || script) return;
     fetch("/kgb.py")
       .then((r) => r.text())
       .then(setScript)
-      .catch(() => setScript("The script could not be loaded."));
-  }, [tab, script]);
+      .catch(() => setScript("The script could not be loaded. Download it instead."));
+  }, [view, script]);
 
-  const ingestBuffers = useCallback(async (items: { buffer: ArrayBuffer; name: string }[]) => {
-    if (items.length === 0) return;
-    setPickedIcon(null);
-    setIconNote(null);
-    setBusyCount((c) => c + 1);
-    try {
-      const results = await Promise.all(
-        items.map(async ({ buffer, name }): Promise<QueueItem> => {
-          const id = nextId();
-          try {
-            const result = await inspectInWorker(buffer, name);
-            if (result.kind === "cia") {
-              return { id, fileName: name, system: result.dossier.system, loaded: result };
-            }
-            if (result.kind === "gba") {
-              return { id, fileName: name, system: "gba", loaded: result };
-            }
-            if (result.kind === "gb") {
-              return { id, fileName: name, system: result.system, loaded: result };
-            }
-            return { id, fileName: name, system: "nds", loaded: result };
-          } catch (err) {
-            if (err instanceof KgbError) {
-              return {
-                id,
-                fileName: name,
-                system: "err",
-                error: err.message,
-                errorNotes: err.warnings,
-              };
-            }
-            return {
-              id,
-              fileName: name,
-              system: "err",
-              error: err instanceof Error ? err.message : "Could not read that file.",
-              errorNotes: [],
-            };
-          }
-        }),
-      );
-      setQueue((prev) => [...prev, ...results]);
-      setActiveId(results[0]?.id ?? null);
-      setTab((cur) => (cur === "cli" ? "dossier" : cur));
-    } finally {
-      setBusyCount((c) => Math.max(0, c - 1));
-    }
-  }, []);
+  // One file at a time: the worker is single-threaded anyway, and a large batch never has to sit
+  // in memory as raw files. Each result is usable as soon as it is ready.
+  const ingest = useCallback(
+    async (sources: FileSource[]) => {
+      if (sources.length === 0) return;
+      setView("games");
+      setAct("rom");
+      setZipContents("rom");
+      setBatch((cur) => ({ done: cur?.done ?? 0, total: (cur?.total ?? 0) + sources.length }));
+      for (const [index, source] of sources.entries()) {
+        const game = await inspectSource(source);
+        setGames((prev) => [...prev, game]);
+        if (index === 0) select(game.id);
+        setBatch((cur) =>
+          cur && cur.done + 1 < cur.total ? { ...cur, done: cur.done + 1 } : null,
+        );
+      }
+    },
+    [select],
+  );
 
   const onFiles = useCallback(
-    async (fileList: FileList | File[]) => {
-      const files = Array.from(fileList);
-      if (files.length === 0) return;
-      const payloads = await Promise.all(
-        files.map(async (f) => ({ buffer: await f.arrayBuffer(), name: f.name })),
-      );
-      await ingestBuffers(payloads);
-    },
-    [ingestBuffers],
+    (files: FileList) =>
+      ingest(Array.from(files, (f) => ({ name: f.name, read: () => f.arrayBuffer() }))),
+    [ingest],
   );
 
   useEffect(() => {
-    const onWindowDragOver = (e: DragEvent) => {
-      if (e.dataTransfer?.types.includes("Files")) {
-        e.preventDefault();
-        setDragOver(true);
-      }
+    const onDragOver = (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes("Files")) return;
+      e.preventDefault();
+      setDragOver(true);
     };
-    const onWindowDragLeave = (e: DragEvent) => {
-      if (e.clientX <= 0 || e.clientY <= 0) setDragOver(false);
+    const onDragLeave = (e: DragEvent) => {
+      // Only when the pointer leaves the window, not when it crosses between elements.
+      if (!e.relatedTarget) setDragOver(false);
     };
-    const onWindowDrop = (e: DragEvent) => {
+    const onDrop = (e: DragEvent) => {
       if (!e.dataTransfer?.files.length) return;
       e.preventDefault();
       setDragOver(false);
       void onFiles(e.dataTransfer.files);
     };
-    window.addEventListener("dragover", onWindowDragOver);
-    window.addEventListener("dragleave", onWindowDragLeave);
-    window.addEventListener("drop", onWindowDrop);
+    window.addEventListener("dragover", onDragOver);
+    window.addEventListener("dragleave", onDragLeave);
+    window.addEventListener("drop", onDrop);
     return () => {
-      window.removeEventListener("dragover", onWindowDragOver);
-      window.removeEventListener("dragleave", onWindowDragLeave);
-      window.removeEventListener("drop", onWindowDrop);
+      window.removeEventListener("dragover", onDragOver);
+      window.removeEventListener("dragleave", onDragLeave);
+      window.removeEventListener("drop", onDrop);
     };
   }, [onFiles]);
 
-  function loadGbaSample() {
-    const sample = buildSyntheticCia();
-    void ingestBuffers([{ buffer: sample.slice().buffer, name: "sample-gba.cia" }]);
+  function save(name: string, data: Uint8Array | Blob) {
+    downloadBlob(data instanceof Blob ? data : bytesToBlob(data), name);
+    showToast(`Downloaded ${name}`);
   }
 
-  function loadGbSample() {
-    const sample = buildSyntheticGbCia(false);
-    void ingestBuffers([{ buffer: sample.slice().buffer, name: "sample-gb.cia" }]);
+  function saveRom(game: Game | null) {
+    const file = game?.loaded ? romFile(game.loaded, trim) : null;
+    if (file) save(file.name, file.data);
   }
 
-  function dossierStem(d: Dossier): string {
-    const title = d.gba?.title || d.gb?.title || d.smdh?.short || "untitled";
-    const code = d.gba?.gameCode || d.gb?.manufacturerCode || d.productCode || "----";
-    return romDownloadNameForSystem(title, code, d.system).replace(/\.(gba|gb|gbc)$/, "");
+  /** The open game uses the title, codes and icon typed in the DS panel. Others use defaults. */
+  async function makeNds(game: Game): Promise<{ name: string; data: Uint8Array } | null> {
+    if (!game.loaded || game.loaded.kind === "nds") return null;
+    const edited = game.id === active?.id && label;
+    const rom = romFile(game.loaded, trim)?.data;
+    const target = edited || (rom && carrierLabel(game.loaded, rom));
+    if (!rom || !target) return null;
+    const { name, input } = edited
+      ? carrierInput(rom, target, bannerImage)
+      : carrierInput(rom, target);
+    return { name, data: await packNdsInWorker(input) };
   }
 
-  function saveDossierRom() {
-    if (!dossier || !ciaRom) return;
-    downloadBlob(bytesToBlob(ciaRom), `${dossierStem(dossier)}.${dossier.system}`);
-  }
-
-  function saveJson() {
-    if (!dossier || !ciaRom) return;
-    const body = caaJson(dossier, trim && trimmedCount > 0, ciaRom.length);
-    downloadBlob(
-      new Blob([body], { type: "application/json" }),
-      `${dossierStem(dossier)}.caa.json`,
-    );
-  }
-
-  function saveFooter() {
-    if (!dossier?.caa) return;
-    downloadBlob(bytesToBlob(dossier.caa.footer), `${dossierStem(dossier)}.caa.bin`);
-  }
-
-  async function saveIcon() {
-    if (!dossier?.iconRgba) return;
-    downloadBlob(await rgbaToPng(dossier.iconRgba, 48), `${dossierStem(dossier)}.png`);
-  }
-
-  function saveStandaloneRom() {
-    if (!loaded || (loaded.kind !== "gba" && loaded.kind !== "gb")) return;
-    if (loaded.kind === "gba") {
-      const h = readGbaHeader(loaded.rom);
-      downloadBlob(
-        bytesToBlob(loaded.rom),
-        romDownloadNameForSystem(h.title || loaded.fileName, h.gameCode, "gba"),
-      );
-    } else {
-      downloadBlob(
-        bytesToBlob(loaded.rom),
-        romDownloadNameForSystem(
-          loaded.header.title || loaded.fileName,
-          loaded.header.manufacturerCode,
-          loaded.system,
-        ),
-      );
-    }
-  }
-
-  async function saveNds() {
-    if (!baseCarrier || !carryLabel) return;
+  async function saveNds(game: Game | null) {
+    if (!game) return;
     setPacking(true);
     try {
-      const nds = await packNdsInWorker({
-        rom: baseCarrier.rom,
-        title: carryLabel.title,
-        gameCode: carryLabel.gameCode,
-        maker: carryLabel.maker,
-        version: carryLabel.version,
-        checksumOk: carryLabel.checksumOk,
-        embedName: carryLabel.embedName,
-        iconRgba: carryLabel.iconRgba,
-        bannerImage: bannerSource,
-      });
-      downloadBlob(bytesToBlob(nds), ndsDownloadName(carryLabel.title, carryLabel.gameCode));
-      showToast("Packed .nds title card");
+      const file = await makeNds(game);
+      if (file) save(file.name, file.data);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn’t make that .nds file.");
     } finally {
       setPacking(false);
     }
   }
 
-  function saveEmbeddedRom() {
-    if (loaded?.kind !== "nds") return;
-    if (loaded.info.gba) {
-      const header = loaded.info.gba.header;
-      downloadBlob(
-        bytesToBlob(loaded.info.gba.rom),
-        romDownloadNameForSystem(header.title, header.gameCode, "gba"),
-      );
-    } else if (loaded.info.embeddedGb) {
-      const emb = loaded.info.embeddedGb;
-      downloadBlob(
-        bytesToBlob(emb.rom),
-        romDownloadNameForSystem(emb.header.title, emb.header.manufacturerCode, emb.system),
-      );
+  function saveCartridge(id: string) {
+    const game = games.find((g) => g.id === id) ?? null;
+    if (act === "ds") void saveNds(game);
+    else saveRom(game);
+    if (active?.id !== id) select(id);
+  }
+
+  async function saveZip() {
+    const targets = games.filter((game) => game.loaded);
+    const zip = new ZipBuilder();
+    let skipped = 0;
+    setZipping({ done: 0, total: targets.length });
+    try {
+      for (const [index, game] of targets.entries()) {
+        const before = zip.count;
+        if (zipContents !== "nds") {
+          const file = romFile(game.loaded!, trim);
+          if (file) zip.add(file.name, file.data);
+        }
+        if (zipContents !== "rom") {
+          const file = await makeNds(game);
+          if (file) zip.add(file.name, file.data);
+        }
+        if (zip.count === before) skipped++;
+        setZipping({ done: index + 1, total: targets.length });
+        // Lets the page repaint and stay clickable between games.
+        await new Promise((resolve) => setTimeout(resolve));
+      }
+      if (zip.count === 0) {
+        showToast("None of these files can go in that ZIP.");
+        return;
+      }
+      downloadBlob(zip.finish(), "kgb-games.zip");
+      const files = `${zip.count} ${zip.count === 1 ? "file" : "files"}`;
+      showToast(`Downloaded ${files} in kgb-games.zip${skipped ? `, ${skipped} left out` : ""}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Couldn’t make the ZIP.");
+    } finally {
+      setZipping(null);
     }
   }
 
-  async function saveBannerIcon() {
-    if (loaded?.kind !== "nds" || !loaded.info.iconRgba) return;
-    const stem = ndsDownloadName(loaded.info.title, loaded.info.gameCode).replace(/\.nds$/, "");
-    downloadBlob(await rgbaToPng(loaded.info.iconRgba, 32), `${stem}.png`);
+  async function saveIcon() {
+    if (loaded?.kind === "cia" && loaded.dossier.iconRgba) {
+      save(`${fileStem(loaded)}.png`, await rgbaToPng(loaded.dossier.iconRgba, 48));
+    } else if (loaded?.kind === "nds" && loaded.info.iconRgba) {
+      const name = ndsDownloadName(loaded.info.title, loaded.info.gameCode);
+      save(name.replace(/\.nds$/, ".png"), await rgbaToPng(loaded.info.iconRgba, 32));
+    }
   }
 
-  function extractSingleNitroFile(file: NdsFile) {
+  function saveJson() {
+    if (!loaded || !dossier || !activeRom) return;
+    const body = caaJson(dossier, trim && trimmedCount > 0, activeRom.length);
+    save(`${fileStem(loaded)}.caa.json`, new Blob([body], { type: "application/json" }));
+  }
+
+  function saveInnerFile(file: NdsFile) {
     if (loaded?.kind !== "nds") return;
-    const data = extractNitroFile(loaded.rom, file);
-    const name = file.name.split("/").pop() || "nitro-file.bin";
-    downloadBlob(bytesToBlob(data), name);
-    showToast(`Extracted ${name}`);
+    save(file.name.split("/").pop() || "file.bin", extractNitroFile(loaded.rom, file));
   }
 
   function onPickIcon(file: File) {
@@ -525,518 +352,358 @@ export function KgbApp() {
       });
   }
 
+  function clearPickedIcon() {
+    setPickedIcon(null);
+    setIconNote(null);
+  }
+
   async function savePatchedNds() {
-    if (loaded?.kind !== "nds" || !activeItem) return;
+    if (loaded?.kind !== "nds" || !active) return;
     try {
-      const nextTitle =
-        bannerTitleDraft.trim() && bannerTitleDraft.trim() !== loaded.info.bannerTitle
-          ? bannerTitleDraft.trim()
-          : null;
+      const draft = bannerTitleDraft.trim();
       const result = await patchNdsInWorker(loaded.rom, loaded.info.fileName, {
         image: pickedIcon?.image ?? null,
-        title: nextTitle,
+        title: draft && draft !== loaded.info.bannerTitle ? draft : null,
       });
-      const base = loaded.info.fileName.replace(/\.(nds|srl)$/i, "") || "cartridge";
-      const name = `${base}.patched.nds`;
-      downloadBlob(bytesToBlob(result.rom), name);
-      setQueue((prev) =>
-        prev.map((item) =>
-          item.id === activeItem.id
+      const name = `${loaded.info.fileName.replace(/\.(nds|srl)$/i, "") || "cartridge"}.patched.nds`;
+      save(name, result.rom);
+      setGames((prev) =>
+        prev.map((game) =>
+          game.id === active.id
             ? {
-                ...item,
+                ...game,
                 fileName: name,
                 loaded: { kind: "nds", info: result.info, rom: result.rom, hashes: result.hashes },
               }
-            : item,
+            : game,
         ),
       );
-      setPickedIcon(null);
-      setIconNote(null);
-      showToast("Saved patched .nds");
+      clearPickedIcon();
     } catch (err) {
-      setIconNote(err instanceof Error ? err.message : "The header could not take that patch.");
+      setIconNote(err instanceof Error ? err.message : "That change could not be saved.");
     }
   }
 
-  function downloadAllRoms() {
-    let count = 0;
-    for (const item of queue) {
-      const l = item.loaded;
-      if (!l) continue;
-      if (l.kind === "cia") {
-        downloadBlob(bytesToBlob(l.dossier.rom), `${dossierStem(l.dossier)}.${l.dossier.system}`);
-        count++;
-      } else if (l.kind === "gba") {
-        const h = readGbaHeader(l.rom);
-        downloadBlob(
-          bytesToBlob(l.rom),
-          romDownloadNameForSystem(h.title || l.fileName, h.gameCode, "gba"),
-        );
-        count++;
-      } else if (l.kind === "gb") {
-        downloadBlob(
-          bytesToBlob(l.rom),
-          romDownloadNameForSystem(
-            l.header.title || l.fileName,
-            l.header.manufacturerCode,
-            l.system,
-          ),
-        );
-        count++;
-      } else if (l.kind === "nds") {
-        if (l.info.gba) {
-          downloadBlob(
-            bytesToBlob(l.info.gba.rom),
-            romDownloadNameForSystem(l.info.gba.header.title, l.info.gba.header.gameCode, "gba"),
-          );
-          count++;
-        } else if (l.info.embeddedGb) {
-          const e = l.info.embeddedGb;
-          downloadBlob(
-            bytesToBlob(e.rom),
-            romDownloadNameForSystem(e.header.title, e.header.manufacturerCode, e.system),
-          );
-          count++;
-        }
-      }
-    }
-    if (count > 0) showToast(`Downloaded ${count} ROM${count > 1 ? "s" : ""}`);
+  function remove(id: string) {
+    const next = games.filter((game) => game.id !== id);
+    setGames((prev) => prev.filter((game) => game.id !== id));
+    if (active?.id === id && next[0]) select(next[0].id);
+    if (next.length === 0) setAct("rom");
   }
 
-  function removeQueueItem(id: string) {
-    setQueue((prev) => {
-      const next = prev.filter((i) => i.id !== id);
-      if (activeId === id) setActiveId(next[0]?.id ?? null);
-      if (next.length === 0) setTab("dossier");
-      return next;
-    });
+  function removeAll() {
+    setGames([]);
+    setActiveId(null);
+    clearPickedIcon();
+    setAct("rom");
   }
+
+  function showAct(next: StageAct) {
+    setAct(next);
+    setZipContents(next === "ds" ? "nds" : "rom");
+  }
+
+  const caption = batch
+    ? batch.total > 1
+      ? `Converting, ${batch.done} of ${batch.total} done`
+      : "Converting"
+    : stageGames.length === 0
+      ? active?.error
+        ? "Nothing to convert in this file."
+        : "Your DS file is open below."
+      : act === "ds"
+        ? "Pick a card to download its .nds. A DS shows the title card but doesn’t run the game."
+        : stageGames.length === 1
+          ? "Pick the cartridge to download your game."
+          : "Pick any cartridge to download that game.";
+
+  const onStage = view === "games";
 
   return (
-    <div className="min-h-dvh">
-      {dragOver && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-sky/75 p-6 backdrop-blur-xs"
-        >
-          <div className="window flex max-w-md flex-col items-center gap-2 px-8 py-7 text-center">
-            <Upload className="size-9 text-red" />
-            <p className="text-xl font-extrabold text-ink">Drop cartridges to inspect</p>
-            <p className="text-sm font-semibold text-muted">
-              Supports .cia, .cxi, .gba, .gb, .gbc, and .nds batch drops.
-            </p>
-          </div>
-        </div>
-      )}
-
-      <header className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-4 px-4 pt-6 sm:px-6">
-        <div className="flex items-start gap-3">
-          <svg
-            viewBox="0 0 36 36"
-            className="mt-0.5 size-10 shrink-0"
-            role="img"
-            aria-label="KGB cartridge mark"
+    <div className="flex min-h-dvh flex-col">
+      <div className={onStage ? "stage" : ""}>
+        <header className="mx-auto flex h-18 max-w-7xl items-center gap-x-6 px-5 sm:px-8">
+          <button
+            type="button"
+            onClick={() => setView("games")}
+            aria-label="KGB, back to games"
+            className="mr-auto inline-flex min-h-11 items-center rounded"
           >
-            <rect width="36" height="36" rx="9" fill="#3d62b8" />
-            <rect
-              x="7"
-              y="5"
-              width="22"
-              height="26"
-              rx="3.5"
-              fill="#f6d34a"
-              stroke="#24408a"
-              strokeWidth="2.5"
-            />
-            <rect
-              x="10.5"
-              y="8.5"
-              width="15"
-              height="9"
-              rx="1.5"
-              fill="#fffdf6"
-              stroke="#24408a"
-              strokeWidth="1.5"
-            />
-            <rect x="12" y="22" width="12" height="3.5" rx="1.2" fill="#c9352b" />
-          </svg>
-          <div>
-            <h1 className="text-4xl font-extrabold leading-none tracking-tight text-ink">KGB</h1>
-            <p className="mt-1.5 max-w-2xl text-base font-semibold leading-snug text-ink">
-              Extract GBA, GB, and GBC ROMs from 3DS CIAs, verify hashes, pack DS title cards, patch
-              DS icons, or play in your browser.
-            </p>
-          </div>
-        </div>
-        <div className="inline-flex items-center gap-1.5 rounded-full border-2 border-line bg-field px-3 py-1.5 text-xs font-extrabold text-line-deep">
-          <ShieldCheck className="size-4 text-green" aria-hidden="true" />
-          Runs locally · Zero uploads
-        </div>
-      </header>
-
-      <main className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-5 sm:px-6">
-        <section
-          className={"window px-4 py-5 sm:px-5 " + (dragOver ? "ring-4 ring-gold" : "")}
-          onDragOver={(event) => {
-            event.preventDefault();
-            setDragOver(true);
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(event) => {
-            event.preventDefault();
-            setDragOver(false);
-            void onFiles(event.dataTransfer.files);
-          }}
-        >
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div>
-              <h2 className="text-lg font-extrabold">Drop .cia, .gba, .gb, .gbc, or .nds files</h2>
-              <p className="mt-1 text-sm font-semibold text-muted">
-                All binary parsing, hashing, and mGBA WebAssembly emulation run on your device.
-              </p>
-            </div>
-            <div className="flex shrink-0 flex-wrap gap-2">
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => inputRef.current?.click()}
-              >
-                <Upload className="size-4" aria-hidden="true" />
-                Choose files
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={loadGbaSample}>
-                Try GBA .cia
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={loadGbSample}>
-                Try GB .cia
-              </button>
-            </div>
-            <input
-              ref={inputRef}
-              type="file"
-              multiple
-              accept=".cia,.cxi,.app,.gba,.agb,.gb,.gbc,.sgb,.nds,.srl,application/octet-stream"
-              className="sr-only"
-              suppressHydrationWarning
-              onChange={(event) => {
-                if (event.target.files) void onFiles(event.target.files);
-                event.target.value = "";
-              }}
-            />
-          </div>
-        </section>
-
-        {queue.length > 1 && (
-          <section
-            className="window flex flex-wrap items-center gap-2 px-4 py-3"
-            aria-label="Loaded cartridge queue"
+            <Logo className="h-7 w-auto" />
+          </button>
+          <button
+            type="button"
+            className="link min-h-11"
+            aria-current={view === "cli" ? "page" : undefined}
+            onClick={() => setView(view === "cli" ? "games" : "cli")}
           >
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-line-deep">
-              <Layers className="size-4" aria-hidden="true" />
-              Batch ({queue.length})
-            </span>
-            <div className="flex flex-1 flex-wrap gap-1.5">
-              {queue.map((item) => {
-                const isSelected = activeItem?.id === item.id;
-                return (
-                  <div
-                    key={item.id}
-                    className={
-                      "inline-flex items-center gap-1 rounded-lg border-2 pl-2.5 pr-1 text-xs font-extrabold " +
-                      (isSelected
-                        ? "border-line bg-gold text-ink"
-                        : "border-line/40 bg-line-lite text-line-deep")
-                    }
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveId(item.id);
-                        setPickedIcon(null);
-                        setIconNote(null);
-                      }}
-                      className="min-h-8 max-w-44 truncate py-1 text-left"
-                    >
-                      <span className="mr-1 font-mono uppercase opacity-75">[{item.system}]</span>
-                      {item.fileName}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeQueueItem(item.id)}
-                      aria-label={`Remove ${item.fileName}`}
-                      className="inline-flex size-7 items-center justify-center rounded hover:bg-field/70"
-                    >
-                      <X className="size-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+            {view === "cli" ? "Back to games" : "Command line"}
+          </button>
+          <a
+            href={REPO_URL}
+            className="link hidden min-h-11 items-center sm:inline-flex"
+            rel="noreferrer"
+            target="_blank"
+          >
+            Source code
+          </a>
+          {started && onStage && (
             <button
               type="button"
-              onClick={downloadAllRoms}
-              className="btn btn-ghost min-h-9 px-3 py-1 text-xs"
+              className="btn btn-blue"
+              onClick={() => inputRef.current?.click()}
             >
-              <Download className="size-3.5" aria-hidden="true" />
-              Download all ROMs
-            </button>
-          </section>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="flex flex-wrap items-center gap-2"
-            role="tablist"
-            aria-label="Workbench views"
-          >
-            <TabButton
-              active={tab === "dossier"}
-              id="tab-dossier"
-              controls="panel-dossier"
-              onClick={() => setTab("dossier")}
-            >
-              Inspect
-            </TabButton>
-            <TabButton
-              active={tab === "play"}
-              disabled={!playable}
-              id="tab-play"
-              controls="panel-play"
-              onClick={() => setTab("play")}
-            >
-              <Gamepad2 className="size-4" aria-hidden="true" />
-              Play
-            </TabButton>
-            <TabButton
-              active={tab === "cli"}
-              id="tab-cli"
-              controls="panel-cli"
-              onClick={() => setTab("cli")}
-            >
-              <Terminal className="size-4" aria-hidden="true" />
-              CLI
-            </TabButton>
-          </div>
-
-          <div className="ml-auto flex items-center gap-3">
-            {toast && (
-              <span
-                className="rounded-lg border-2 border-line bg-gold px-3 py-1 text-xs font-extrabold text-ink"
-                role="status"
-                aria-live="polite"
-              >
-                {toast}
+              <Plus className="size-4" aria-hidden="true" />
+              <span>
+                Add<span className="max-sm:sr-only"> files</span>
               </span>
-            )}
-            {queue.length > 0 && (
-              <button
-                type="button"
-                className="min-h-11 px-2 text-sm font-extrabold text-line-deep underline-offset-2 hover:underline"
-                onClick={() => {
-                  setQueue([]);
-                  setActiveId(null);
-                  setPickedIcon(null);
-                  setIconNote(null);
-                  setTab("dossier");
-                }}
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-        </div>
+            </button>
+          )}
+        </header>
 
-        {busyCount > 0 && (
-          <section className="window p-5" aria-busy="true" aria-label="Parsing cartridge">
-            <div className="flex flex-col gap-3">
-              <div className="h-5 w-48 rounded-md bg-line-lite" />
-              <div className="h-8 w-72 rounded-md bg-line-lite" />
-              <div className="grid gap-2 sm:grid-cols-3">
-                <div className="h-16 rounded-lg bg-line-lite" />
-                <div className="h-16 rounded-lg bg-line-lite" />
-                <div className="h-16 rounded-lg bg-line-lite" />
+        <input
+          ref={inputRef}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          aria-label="Add game files"
+          tabIndex={-1}
+          className="sr-only"
+          suppressHydrationWarning
+          onChange={(event) => {
+            if (event.target.files?.length) void onFiles(event.target.files);
+            event.target.value = "";
+          }}
+        />
+
+        {!started && onStage && (
+          <section className="mx-auto grid max-w-7xl gap-x-14 gap-y-5 px-5 pt-6 sm:px-8 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-end md:pt-10">
+            <h1 className="text-[clamp(2.5rem,5.6vw,4.5rem)] leading-[1.02] font-extrabold tracking-[-0.03em]">
+              Get your GBA games back out of 3DS files
+            </h1>
+            <div>
+              <p className="max-w-[46ch] text-lg leading-relaxed">
+                Drop your .cia files anywhere on this page, as many as you like. Each one turns back
+                into a game you can keep, play or make a DS file from.
+              </p>
+              <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
+                <button
+                  type="button"
+                  className="btn btn-blue min-h-13 px-6 text-lg"
+                  onClick={() => inputRef.current?.click()}
+                >
+                  Choose files
+                </button>
+                <p className="text-soft">Your files never leave this device.</p>
               </div>
             </div>
           </section>
         )}
 
-        {tab === "cli" ? (
-          <div id="panel-cli" role="tabpanel" aria-labelledby="tab-cli" className="min-w-0">
-            <CliPanel
-              script={script}
-              copied={copied}
-              onCopy={() => {
-                navigator.clipboard
-                  ?.writeText(script)
-                  .then(() => {
-                    setCopied(true);
-                    showToast("Copied kgb.py");
-                    window.setTimeout(() => setCopied(false), 1500);
-                  })
-                  .catch(() => {});
-              }}
-            />
-          </div>
-        ) : tab === "play" && playable ? (
-          <div id="panel-play" role="tabpanel" aria-labelledby="tab-play" className="min-w-0">
+        <PortalStage
+          games={stageGames}
+          act={act}
+          started={started}
+          excited={dragOver || batch !== null}
+          hidden={!onStage}
+          caption={caption}
+          onDownload={saveCartridge}
+        >
+          {stageGames.length > 0 && (
+            <button
+              type="button"
+              className={"btn " + (act === "rom" ? "btn-graphite" : "btn-red")}
+              onClick={() => showAct(act === "rom" ? "ds" : "rom")}
+            >
+              {act === "ds"
+                ? `Back to ${stageGames.length === 1 ? "the cartridge" : "cartridges"}`
+                : `Turn into ${stageGames.length === 1 ? "a DS file" : "DS files"}`}
+            </button>
+          )}
+          {games.length > 1 && (
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                aria-label="What to put in the ZIP"
+                className="field w-auto"
+                value={zipContents}
+                onChange={(event) => setZipContents(event.target.value as ZipContents)}
+              >
+                <option value="rom">All ROMs</option>
+                <option value="nds">All DS files</option>
+                <option value="both">ROMs and DS files</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-plain"
+                disabled={zipping !== null || batch !== null}
+                onClick={() => void saveZip()}
+              >
+                <Download className="size-4" aria-hidden="true" />
+                {zipping ? `Packing ${zipping.done} of ${zipping.total}` : "Download ZIP"}
+              </button>
+            </div>
+          )}
+        </PortalStage>
+      </div>
+
+      <main className="mx-auto w-full max-w-7xl flex-1 px-5 pt-8 pb-20 sm:px-8">
+        {view === "cli" && (
+          <CliPanel
+            script={script}
+            copied={copied}
+            onCopy={() => {
+              navigator.clipboard
+                ?.writeText(script)
+                .then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1500);
+                })
+                .catch(() => {});
+            }}
+          />
+        )}
+
+        {view === "play" && playable && (
+          <>
+            <button
+              type="button"
+              className="link mb-3 inline-flex min-h-11 items-center gap-1.5"
+              onClick={() => setView("games")}
+            >
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              Back to games
+            </button>
             <EmulatorPlayer
               rom={playable.rom}
               title={playable.title}
               system={playable.system}
               namespaceHint={playable.hint}
             />
-          </div>
-        ) : (
-          <div
-            id="panel-dossier"
-            role="tabpanel"
-            aria-labelledby="tab-dossier"
-            className="flex min-w-0 flex-col gap-4"
-          >
-            {error && (
-              <section className="window p-4" role="alert">
-                <div className="flex items-start gap-3">
-                  <TriangleAlert className="mt-0.5 size-5 shrink-0 text-red" aria-hidden="true" />
-                  <div>
-                    <h2 className="font-extrabold text-red">Couldn’t read that file</h2>
-                    <p className="mt-1 text-sm font-semibold leading-relaxed">{error}</p>
-                    {errorNotes.length > 0 && (
-                      <ul className="mt-2 list-disc pl-4 text-sm font-semibold text-muted">
-                        {errorNotes.map((note) => (
-                          <li key={note}>{note}</li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+          </>
+        )}
+
+        {onStage && !started && (
+          <section className="max-w-4xl pt-4">
+            <h2 className="text-2xl font-bold tracking-tight">What you get from each file</h2>
+            <dl className="mt-4">
+              {CONVERSIONS.map(([from, to]) => (
+                <div
+                  key={from}
+                  className="grid gap-x-8 border-t border-rule py-4 sm:grid-cols-[13rem_minmax(0,1fr)]"
+                >
+                  <dt className="text-lg font-semibold">{from}</dt>
+                  <dd className="text-lg text-soft">{to}</dd>
                 </div>
-              </section>
+              ))}
+            </dl>
+            <p className="mt-4 max-w-[65ch] text-soft">
+              3DS files need to be decrypted first, which GodMode9 does on your console. Only use
+              games you own.
+            </p>
+          </section>
+        )}
+
+        {onStage && active && (
+          <div
+            className={
+              games.length > 1 ? "grid gap-x-12 gap-y-10 lg:grid-cols-[17rem_minmax(0,1fr)]" : ""
+            }
+          >
+            {games.length > 1 && (
+              <div>
+                <GameList games={games} activeId={active.id} onSelect={select} onRemove={remove} />
+                <button type="button" className="link mt-2 min-h-11 text-sm" onClick={removeAll}>
+                  Remove all
+                </button>
+              </div>
             )}
 
-            {!loaded && !error && busyCount === 0 && (
-              <section className="grid gap-3 md:grid-cols-3">
-                <article className="window flex flex-col gap-2.5 p-4">
-                  <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
-                    <FileArchive className="size-5" aria-hidden="true" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-line-deep">
-                    CIA &amp; CXI extraction
-                  </h3>
-                  <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Decompresses BLZ <code className="font-mono">.code</code> for GBA VC (
-                    <code className="font-mono">.CAA</code> save &amp; LUT config) and reads IVFC
-                    Level 3 RomFS for GB/GBC VC injects.
+            {active.error && (
+              <section role="alert">
+                <h2 className="text-3xl font-bold tracking-tight">Couldn’t read this file</h2>
+                <p className="mt-1 text-sm break-all text-soft">{active.fileName}</p>
+                <p className="mt-4 max-w-[65ch]">{active.error}</p>
+                {active.errorNotes?.map((note) => (
+                  <p key={note} className="mt-2 max-w-[65ch] text-soft">
+                    {note}
                   </p>
-                </article>
-                <article className="window flex flex-col gap-2.5 p-4">
-                  <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
-                    <Sparkles className="size-5" aria-hidden="true" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-line-deep">
-                    DS Title Cards &amp; Icons
-                  </h3>
-                  <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Packs handheld ROMs into dual-screen <code className="font-mono">.nds</code>{" "}
-                    carriers, explores NitroFS files, and patches 32x32 4bpp icons (including DSi{" "}
-                    <code className="font-mono">0x0103</code> banners).
-                  </p>
-                </article>
-                <article className="window flex flex-col gap-2.5 p-4">
-                  <div className="inline-flex size-10 items-center justify-center rounded-xl bg-line-lite text-line-deep">
-                    <Gamepad2 className="size-5" aria-hidden="true" />
-                  </div>
-                  <h3 className="text-base font-extrabold text-line-deep">
-                    Verify &amp; Play locally
-                  </h3>
-                  <p className="text-sm font-semibold leading-relaxed text-muted">
-                    Computes CRC32, MD5, SHA-1, and SHA-256 preservation digests and boots extracted
-                    ROMs immediately in mGBA WASM with OPFS save states.
-                  </p>
-                </article>
+                ))}
+                {games.length === 1 && (
+                  <button type="button" className="btn btn-plain mt-6" onClick={removeAll}>
+                    Start over
+                  </button>
+                )}
               </section>
             )}
 
             {loaded?.kind === "nds" && (
               <NdsView
+                key={active.id}
                 info={loaded.info}
-                hashes={activeHashes}
+                hashes={loaded.hashes}
                 bannerTitleDraft={bannerTitleDraft}
                 setBannerTitleDraft={setBannerTitleDraft}
-                onEmbeddedRom={saveEmbeddedRom}
-                onPlayEmbedded={() => setTab("play")}
-                onIcon={() => void saveBannerIcon()}
-                onExtractFile={extractSingleNitroFile}
+                onEmbeddedRom={() => saveRom(active)}
+                onPlayEmbedded={() => setView("play")}
+                onIcon={() => void saveIcon()}
+                onExtractFile={saveInnerFile}
                 pickedName={pickedIcon?.name ?? null}
                 pickedPreview={
                   pickedIcon ? previewHeaderIcon(loaded.info.gameCode, pickedIcon.image) : null
                 }
                 iconNote={iconNote}
                 onPick={onPickIcon}
-                onClearPick={() => setPickedIcon(null)}
+                onClearPick={clearPickedIcon}
                 onPatch={() => void savePatchedNds()}
                 onCopied={showToast}
               />
             )}
 
             {loaded && loaded.kind !== "nds" && (
-              <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,0.85fr)] lg:items-start">
-                <div className="flex min-w-0 flex-col gap-4">
-                  {dossier && ciaRom && (
-                    <CiaView
-                      dossier={dossier}
-                      trim={trim}
-                      setTrim={setTrim}
-                      trimmedCount={trimmedCount}
-                      outSize={ciaRom.length}
-                      hashes={activeHashes}
-                      onRom={saveDossierRom}
-                      onJson={saveJson}
-                      onFooter={saveFooter}
-                      onIcon={() => void saveIcon()}
-                      onPlay={() => setTab("play")}
-                      onCopied={showToast}
-                    />
-                  )}
+              <div className="grid min-w-0 gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+                {loaded.kind === "cia" ? (
+                  <CiaView
+                    dossier={loaded.dossier}
+                    trim={trim}
+                    setTrim={setTrim}
+                    trimmedCount={trimmedCount}
+                    outSize={activeRom?.length ?? 0}
+                    hashes={activeHashes}
+                    onRom={() => saveRom(active)}
+                    onJson={saveJson}
+                    onFooter={() => {
+                      const footer = loaded.dossier.caa?.footer;
+                      if (footer) save(`${fileStem(loaded)}.caa.bin`, footer);
+                    }}
+                    onIcon={() => void saveIcon()}
+                    onPlay={() => setView("play")}
+                    onCopied={showToast}
+                  />
+                ) : (
+                  <GbaView
+                    fileName={loaded.fileName}
+                    rom={loaded.rom}
+                    system={loaded.kind === "gba" ? "gba" : loaded.system}
+                    gbHeader={loaded.kind === "gb" ? loaded.header : undefined}
+                    hashes={activeHashes}
+                    onDownload={() => saveRom(active)}
+                    onPlay={() => setView("play")}
+                    onCopied={showToast}
+                  />
+                )}
 
-                  {loaded.kind === "gba" && (
-                    <GbaView
-                      fileName={loaded.fileName}
-                      rom={loaded.rom}
-                      system="gba"
-                      hashes={activeHashes}
-                      onDownload={saveStandaloneRom}
-                      onPlay={() => setTab("play")}
-                      onCopied={showToast}
-                    />
-                  )}
-
-                  {loaded.kind === "gb" && (
-                    <GbaView
-                      fileName={loaded.fileName}
-                      rom={loaded.rom}
-                      system={loaded.system}
-                      gbHeader={loaded.header}
-                      hashes={activeHashes}
-                      onDownload={saveStandaloneRom}
-                      onPlay={() => setTab("play")}
-                      onCopied={showToast}
-                    />
-                  )}
-                </div>
-
-                {screens && carryLabel && headerPreview && (
+                {screens && label && iconPreview && (
                   <CarrierPanel
-                    label={carryLabel}
+                    embedName={label.embedName ?? "rom.gba"}
                     top={screens.top}
                     bottom={screens.bottom}
-                    onPack={() => void saveNds()}
+                    onPack={() => void saveNds(active)}
                     packing={packing}
                     headerIcon={headerIcon}
                     setHeaderIcon={setHeaderIcon}
-                    usingPicture={bannerSource !== null}
-                    preview={headerPreview}
+                    preview={iconPreview}
                     pickedName={pickedIcon?.name ?? null}
                     iconNote={iconNote}
-                    showFile
                     customTitle={customTitle}
                     setCustomTitle={setCustomTitle}
                     customCode={customCode}
@@ -1044,10 +711,7 @@ export function KgbApp() {
                     customMaker={customMaker}
                     setCustomMaker={setCustomMaker}
                     onPick={onPickIcon}
-                    onClearPick={() => {
-                      setPickedIcon(null);
-                      setIconNote(null);
-                    }}
+                    onClearPick={clearPickedIcon}
                   />
                 )}
               </div>
@@ -1055,6 +719,25 @@ export function KgbApp() {
           </div>
         )}
       </main>
+
+      {dragOver && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-3 z-40 rounded-xl border-3 border-blue"
+        />
+      )}
+      <p
+        role="status"
+        className={
+          "pointer-events-none fixed bottom-6 left-1/2 z-50 w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg bg-ink px-4 py-3 font-medium break-words text-white transition-opacity duration-200 " +
+          (toast ? "opacity-100" : "opacity-0")
+        }
+      >
+        {toast ?? ""}
+      </p>
+      <p className="sr-only" role="status">
+        {active && !batch && games.length > 0 ? `${gameTitle(active)} is open` : ""}
+      </p>
     </div>
   );
 }

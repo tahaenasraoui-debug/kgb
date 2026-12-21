@@ -2,6 +2,16 @@
 
 All notable changes to KGB are documented here.
 
+## [Unreleased]
+
+### Added
+- **3D portal stage:** 3DS files fly through a portal and land as cartridges you can click to download. A second portal turns them into DS cards.
+- **One ZIP for a whole batch:** ROMs, DS files, or both. Files that can't be read are skipped and listed.
+
+### Changed
+- **New interface and logo.** The sample-file buttons are gone from the page; the synthetic builders remain for tests and the CLI.
+- DS title cards and default DS icons use the new colors.
+
 ## [2.0.0] - 2026-12-06
 
 ### Added

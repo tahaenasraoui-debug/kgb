@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
@@ -32,6 +33,7 @@ import {
 import { FRAME_BYTES } from "./screen.ts";
 import { KgbError } from "./types.ts";
 import { handleWorkerRequest } from "./worker.ts";
+import { ZipBuilder } from "./zip.ts";
 
 const KGB_PY = path.resolve(process.cwd(), "public/kgb.py");
 
@@ -70,10 +72,10 @@ test("synthetic CIA round-trips to the planted ROM", () => {
   assert.equal(dossier.smdh?.short, "KGB TEST");
   assert.equal(dossier.smdh?.language, "English");
   assert.ok(dossier.iconRgba);
-  const border = dossier.iconRgba;
-  assert.ok(border[0]! > 180 && border[1]! > 140);
-  const stamp = (24 * 48 + 16) * 4;
-  assert.ok(border[stamp]! > 160 && border[stamp + 1]! < 100);
+  const icon = dossier.iconRgba;
+  assert.ok(icon[0]! > 160 && icon[1]! < 100, "red card");
+  const letter = (24 * 48 + 14) * 4;
+  assert.ok(icon[letter]! > 240 && icon[letter + 1]! > 240, "white letter");
   const trimmed = trimTrailingFf(rom);
   assert.ok(trimmed.trimmed > 0 && trimmed.trimmed < rom.length);
   assert.ok(dossier.offsets.romInFile !== null && dossier.offsets.romInFile > 0);
@@ -325,9 +327,9 @@ test("a picture can be written into the NDS header banner", () => {
   assert.ok(iconInfo.iconRgba);
   assert.ok(plainInfo.iconRgba);
   const at = (x: number, y: number) => (y * 32 + x) * 4;
-  assert.ok(iconInfo.iconRgba[at(0, 0) + 1]! > 120);
-  assert.ok(iconInfo.iconRgba[at(10, 14)]! > 140);
-  assert.ok(iconInfo.iconRgba[at(10, 14) + 1]! < 110);
+  assert.ok(iconInfo.iconRgba[at(2, 16)]! > 140);
+  assert.ok(iconInfo.iconRgba[at(2, 16) + 1]! < 110);
+  assert.ok(iconInfo.iconRgba[at(10, 14) + 1]! > 200);
   assert.ok(plainInfo.iconRgba[at(10, 14)]! < 80);
 
   const stripped = new Uint8Array(plain);
@@ -501,6 +503,36 @@ test("python CLI extracts GB RomFS CIA, batches files, and --pack-nds matches TS
     assert.equal(ndsInfo.headerCrcOk, true);
     assert.equal(ndsInfo.logoCrcOk, true);
     assert.deepEqual(ndsInfo.gba?.rom, buildSyntheticRom());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("ZIP archives open in another reader with every byte intact", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "kgb-zip-"));
+  try {
+    const zip = new ZipBuilder();
+    const rom = buildSyntheticRom();
+    zip.add("Game [ABCE].gba", rom);
+    zip.add("game [abce].gba", Uint8Array.of(1, 2, 3));
+    zip.add("Pokémon.nds", new Uint8Array(0));
+    const zipPath = join(dir, "games.zip");
+    writeFileSync(zipPath, new Uint8Array(await zip.finish().arrayBuffer()));
+    const script = [
+      "import zipfile,sys,hashlib,json",
+      "z=zipfile.ZipFile(sys.argv[1])",
+      "assert z.testzip() is None",
+      "print(json.dumps([[n,hashlib.sha256(z.read(n)).hexdigest()] for n in z.namelist()]))",
+    ].join("\n");
+    const listed = JSON.parse(
+      execFileSync("python3", ["-c", script, zipPath], { encoding: "utf8" }),
+    );
+    const sha = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
+    assert.deepEqual(listed, [
+      ["Game [ABCE].gba", sha(rom)],
+      ["game [abce] (2).gba", sha(Uint8Array.of(1, 2, 3))],
+      ["Pokémon.nds", sha(new Uint8Array(0))],
+    ]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
