@@ -8,34 +8,21 @@ export const SYNTH_SAVE = 0x04;
 export const SYNTH_GHOST = 0x10;
 export const SYNTH_SLEEP = 0x00fe;
 
-const BRASS = [0xd6, 0xb2, 0x5e, 255] as const;
-const INK = [0x1a, 0x1c, 0x14, 255] as const;
-const STAMP = [0xc4, 0x45, 0x36, 255] as const;
-const PAPER = [0xe6, 0xe1, 0xd3, 255] as const;
+const RED = [0xcf, 0x33, 0x20, 255];
+const WHITE = [255, 255, 255, 255];
+const SHELL = [0xcb, 0xd0, 0xd7, 255];
 
-/** 48x48 dossier seal. Shared with kgb.py; keep the geometry in lockstep. */
+/** The KGB mark: a "K" on a game card with one clipped corner. Kept in step with kgb.py. */
 export function syntheticIconRgba(): Uint8ClampedArray {
   const rgba = new Uint8ClampedArray(48 * 48 * 4);
   for (let y = 0; y < 48; y++) {
     for (let x = 0; x < 48; x++) {
-      const border = x < 2 || y < 2 || x >= 46 || y >= 46;
-      const inner = x >= 4 && x < 44 && y >= 4 && y < 44 && (x < 6 || y < 6 || x >= 42 || y >= 42);
-      const bar =
-        y >= 20 &&
-        y < 28 &&
-        x >= 8 &&
-        x < 40 &&
-        ((x >= 8 && x < 14) || (x >= 18 && x < 24) || (x >= 28 && x < 40));
-      const mark = !bar && y >= 16 && y < 32 && x >= 6 && x < 42;
-      let px: readonly [number, number, number, number] = INK;
-      if (border || inner) px = BRASS;
-      else if (bar) px = PAPER;
-      else if (mark) px = STAMP;
-      const i = (y * 48 + x) * 4;
-      rgba[i] = px[0];
-      rgba[i + 1] = px[1];
-      rgba[i + 2] = px[2];
-      rgba[i + 3] = px[3];
+      const clipped = x - y > 36;
+      const tall = y >= 10 && y < 38;
+      const reach = 18 + Math.abs(2 * y - 47) / 2;
+      const letter = tall && ((x >= 11 && x < 18) || (x >= reach && x < reach + 8));
+      const px = clipped ? SHELL : letter ? WHITE : RED;
+      rgba.set(px, (y * 48 + x) * 4);
     }
   }
   return rgba;

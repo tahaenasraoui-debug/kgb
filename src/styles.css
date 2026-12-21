@@ -1,158 +1,171 @@
-@import "@fontsource-variable/nunito";
+@import "@fontsource-variable/funnel-display";
+@import "@fontsource-variable/funnel-sans";
 @import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
 
+/*
+ * Each machine on stage owns a colour, and controls use the colour of the machine they act on:
+ * blue brings 3DS files in, red is the cartridge you get out, graphite is the DS file.
+ */
 @theme {
-  --color-sky: #8fd4f8;
-  --color-field: #fffdf6;
-  --color-ink: #2a3348;
-  --color-muted: #4c5a74;
-  --color-line: #3d62b8;
-  --color-line-deep: #24408a;
-  --color-line-lite: #d7ebff;
-  --color-red: #c9352b;
-  --color-red-deep: #a82822;
-  --color-green: #3aaa4a;
-  --color-gold: #f6d34a;
-  --color-shell: #3c4a62;
-  --color-bezel: #232c3d;
-  --color-bezel-deep: #171e2b;
-  --color-checker-a: #e8eef7;
-  --color-checker-b: #ffffff;
-  --color-checker-dark-a: #273245;
-  --color-checker-dark-b: #1b2332;
-  --font-sans: "Nunito Variable", "Nunito", "Trebuchet MS", "Segoe UI", sans-serif;
-  --font-mono:
-    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius: 14px;
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-shell: #cbd0d7;
+  --color-shell-lit: #e4e7eb;
+  --color-page: #eceef1;
+  --color-ink: #15181e;
+  --color-soft: #4a515d;
+  --color-rule: #c0c6cf;
+  --color-tint: #dfe3e8;
+  --color-blue: #1f4fc4;
+  --color-blue-deep: #173d9b;
+  --color-red: #cf3320;
+  --color-red-deep: #a82616;
+  --color-graphite: #282c34;
+  --color-graphite-deep: #14171c;
+  --color-green: #1b7443;
+  --font-sans: "Funnel Sans Variable", "Segoe UI", sans-serif;
+  --font-display: "Funnel Display Variable", "Funnel Sans Variable", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, Menlo, monospace;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
   button:not(:disabled),
-  [role="button"]:not(:disabled),
-  summary {
+  summary,
+  select,
+  label:has(input[type="checkbox"], input[type="file"]) {
     cursor: pointer;
   }
 
   html,
   body {
     min-height: 100dvh;
-    background-color: var(--color-sky);
-    background-image:
-      radial-gradient(circle at 8% -8%, #ffffff 0, transparent 26%),
-      radial-gradient(circle at 100% 0%, #ffe9a0 0, transparent 20%),
-      linear-gradient(#6ebcf2 0%, #9ad8f8 36%, #d7f3c4 100%);
-    background-attachment: fixed;
+    background-color: var(--color-page);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    scrollbar-color: var(--color-line) var(--color-line-lite);
+    font-size: 1rem;
+    line-height: 1.5;
+    scrollbar-color: #98a0ac transparent;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+    word-spacing: 0.06em;
   }
 
   ::selection {
-    background: var(--color-gold);
-    color: var(--color-ink);
+    background: var(--color-blue);
+    color: white;
   }
 
   :focus-visible,
-  label.btn:has(:focus-visible) {
-    outline: 3px solid var(--color-line-deep);
-    outline-offset: 2px;
+  label:has(input[type="file"]:focus-visible) {
+    outline: 2px solid var(--color-blue);
+    outline-offset: 3px;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-blue);
+  }
+
+  input[type="checkbox"],
+  input[type="range"] {
+    accent-color: var(--color-blue);
   }
 }
 
 @layer components {
-  .window {
-    background: var(--color-field);
-    color: var(--color-ink);
-    border: 4px solid var(--color-line);
-    border-radius: 14px;
-    box-shadow: 0 4px 0 var(--color-line-deep);
-  }
-
   .btn {
     display: inline-flex;
     min-height: 2.75rem;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    padding: 0.4rem 1rem;
-    border-radius: 12px;
-    font-weight: 800;
+    padding: 0.5rem 1.125rem;
+    border-radius: 0.5rem;
+    font-weight: 600;
     line-height: 1.2;
+    white-space: nowrap;
     transition:
-      transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+      transform 160ms var(--ease-out),
+      background-color 160ms var(--ease-out);
+  }
+
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
   }
 
   .btn:disabled {
+    cursor: not-allowed;
     opacity: 0.45;
   }
 
-  .btn-primary {
+  .btn-blue {
+    background: var(--color-blue);
+    color: white;
+  }
+
+  .btn-red {
     background: var(--color-red);
     color: white;
-    border: 3px solid var(--color-red-deep);
-    box-shadow: 0 3px 0 var(--color-red-deep);
   }
 
-  .btn-primary:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--color-red-deep);
+  .btn-graphite {
+    background: var(--color-graphite);
+    color: white;
   }
 
-  .btn-ghost {
-    background: var(--color-field);
-    color: var(--color-line-deep);
-    border: 3px solid var(--color-line);
-    box-shadow: 0 3px 0 var(--color-line-deep);
-  }
-
-  .btn-ghost:active:not(:disabled) {
-    transform: translateY(2px);
-    box-shadow: 0 1px 0 var(--color-line-deep);
-  }
-
-  .menu-on {
-    background: var(--color-gold);
+  .btn-plain {
+    background: var(--color-tint);
     color: var(--color-ink);
-    border: 3px solid var(--color-line);
-    box-shadow: 0 3px 0 var(--color-line-deep);
   }
 
-  .menu-off {
-    color: var(--color-line-deep);
-    border: 3px solid transparent;
+  .link {
+    white-space: nowrap;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+
+  .field {
+    width: 100%;
+    min-height: 2.75rem;
+    border: 1px solid #8b939f;
+    border-radius: 0.5rem;
+    background: white;
+    padding: 0.5rem 0.75rem;
+    color: var(--color-ink);
+  }
+
+  .field::placeholder {
+    color: #626a76;
+  }
+
+  .stage {
+    background-color: var(--color-shell);
+    background-image:
+      radial-gradient(ellipse 55% 75% at 50% 38%, rgb(255 255 255 / 0.75), transparent 72%),
+      linear-gradient(#c6ccd4 0%, #d6dae0 60%, #c3c9d1 100%);
+  }
+
+  .checker-light,
+  .checker-dark {
+    background-size: 12px 12px;
   }
 
   .checker-light {
-    background-color: var(--color-checker-b);
-    background-image:
-      linear-gradient(45deg, var(--color-checker-a) 25%, transparent 25%),
-      linear-gradient(-45deg, var(--color-checker-a) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, var(--color-checker-a) 75%),
-      linear-gradient(-45deg, transparent 75%, var(--color-checker-a) 75%);
-    background-size: 16px 16px;
-    background-position:
-      0 0,
-      0 8px,
-      8px -8px,
-      -8px 0;
+    background-image: conic-gradient(#d9dee5 25%, #fff 0 50%, #d9dee5 0 75%, #fff 0);
   }
 
   .checker-dark {
-    background-color: var(--color-checker-dark-b);
-    background-image:
-      linear-gradient(45deg, var(--color-checker-dark-a) 25%, transparent 25%),
-      linear-gradient(-45deg, var(--color-checker-dark-a) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, var(--color-checker-dark-a) 75%),
-      linear-gradient(-45deg, transparent 75%, var(--color-checker-dark-a) 75%);
-    background-size: 16px 16px;
-    background-position:
-      0 0,
-      0 8px,
-      8px -8px,
-      -8px 0;
+    background-image: conic-gradient(#343943 25%, #21252c 0 50%, #343943 0 75%, #21252c 0);
   }
 
   .mgba-stage canvas {
@@ -163,27 +176,30 @@
   }
 
   @media (hover: hover) and (pointer: fine) {
-    .btn-primary:hover:not(:disabled) {
-      background: #b52d24;
+    .btn-blue:hover:not(:disabled) {
+      background: var(--color-blue-deep);
     }
 
-    .btn-ghost:hover:not(:disabled) {
-      background: var(--color-line-lite);
+    .btn-red:hover:not(:disabled) {
+      background: var(--color-red-deep);
     }
 
-    .menu-off:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--color-field) 76%, transparent);
-      border-color: color-mix(in srgb, var(--color-line) 45%, transparent);
+    .btn-graphite:hover:not(:disabled) {
+      background: var(--color-graphite-deep);
+    }
+
+    .btn-plain:hover:not(:disabled) {
+      background: #d0d5dc;
+    }
+
+    .link:hover {
+      text-decoration-color: currentColor;
     }
   }
 }
 
 @utility pixelated {
   image-rendering: pixelated;
-}
-
-@utility tabular-nums {
-  font-variant-numeric: tabular-nums;
 }
 
 @media (prefers-reduced-motion: reduce) {

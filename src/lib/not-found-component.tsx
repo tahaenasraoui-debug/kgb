@@ -1,19 +1,12 @@
 import { Link } from "@tanstack/react-router";
-import { Compass } from "lucide-react";
 
 export function AppNotFoundComponent() {
   return (
-    <main className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-field px-6 text-center text-ink">
-      <span className="text-line" aria-hidden="true">
-        <Compass className="size-10" strokeWidth={2} />
-      </span>
-      <h1 className="text-xl font-extrabold">Page not found</h1>
-      <p className="max-w-md text-sm font-semibold text-muted">
-        That route does not exist. Return to the KGB workbench to inspect a CIA, GBA, GB, GBC, or
-        NDS file.
-      </p>
-      <Link to="/" className="btn btn-primary">
-        Back to workbench
+    <main className="mx-auto flex min-h-dvh max-w-7xl flex-col items-start justify-center gap-4 px-5 sm:px-8">
+      <h1 className="text-4xl font-bold tracking-tight">There’s no page here</h1>
+      <p className="max-w-[60ch] text-soft">Check the address, or go back and add your files.</p>
+      <Link to="/" className="btn btn-blue mt-2">
+        Go to KGB
       </Link>
     </main>
   );

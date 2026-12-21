@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Camera,
-  Download,
-  Gamepad2,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Grid,
   Maximize2,
   Minimize2,
   Pause,
   Play,
   RotateCcw,
-  Save,
   Trash2,
   Volume2,
   VolumeX,
@@ -17,6 +18,7 @@ import {
 import type { MgbaPlay, MgbaStateSlot } from "@wasm-gaming/mgba-wasm";
 import type { RomSystem } from "@/lib/kgb/types";
 import { downloadBlob } from "./file-helpers";
+import { Facts, type Fact } from "./shared";
 
 export type EmulatorPlayerProps = {
   rom: Uint8Array;
@@ -30,8 +32,6 @@ type VirtualKey = {
   code: string;
   key: string;
 };
-
-const SYNTHETIC_TITLES = new Set(["KGB DOSSIER", "KGB GB TEST", "KGB GBC"]);
 
 function sanitizeNamespace(raw: string): string {
   const cleaned = raw.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+|_+$/g, "");
@@ -116,11 +116,6 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
   const [slots, setSlots] = useState<MgbaStateSlot[]>([]);
   const [thumbUrls, setThumbUrls] = useState<Record<number, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-
-  const isSyntheticFixture = useMemo(
-    () => rom.length <= 0x8000 && SYNTHETIC_TITLES.has(title.trim().toUpperCase()),
-    [rom.length, title],
-  );
 
   const namespace = useMemo(
     () => sanitizeNamespace(`${system}-${namespaceHint || title}`),
@@ -310,58 +305,16 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
 
   return (
     <div className="flex flex-col gap-4">
-      {isSyntheticFixture && (
-        <div className="window px-4 py-3 text-sm font-semibold text-ink">
-          <p className="font-extrabold text-line-deep">Synthetic test cartridge loaded</p>
-          <p className="mt-1 text-muted">
-            KGB sample files verify CIA parsing and contain minimal test bytes rather than playable
-            game code. Drop a real <code className="font-mono">.gba</code>,{" "}
-            <code className="font-mono">.gb</code>, <code className="font-mono">.gbc</code>, or
-            decrypted VC <code className="font-mono">.cia</code> to play full titles.
+      <section ref={shellRef} className="overflow-auto bg-page">
+        <div className="flex min-h-8 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">{title || "Untitled"}</h1>
+          <p role="status" className="font-medium text-soft">
+            {notice ?? ""}
           </p>
         </div>
-      )}
 
-      <section ref={shellRef} className="window overflow-hidden p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-line-lite pb-3">
-          <div className="flex items-center gap-2.5">
-            <span
-              className={
-                "inline-block size-3 rounded-full border border-ink/40 " +
-                (status === "ready"
-                  ? paused
-                    ? "bg-gold"
-                    : "bg-green"
-                  : status === "error"
-                    ? "bg-red"
-                    : "bg-line")
-              }
-              aria-hidden="true"
-            />
-            <h2 className="text-lg font-extrabold">{title || "Untitled ROM"}</h2>
-            <span className="rounded-md bg-line-lite px-2 py-0.5 font-mono text-xs font-bold text-line-deep uppercase">
-              {system}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            {notice && (
-              <span
-                className="rounded-md bg-gold px-2.5 py-1 text-xs font-extrabold text-ink"
-                role="status"
-                aria-live="polite"
-              >
-                {notice}
-              </span>
-            )}
-            <span className="flex items-center gap-1 text-xs font-bold text-muted">
-              <Gamepad2 className="size-4 text-line" aria-hidden="true" />
-              mGBA WASM
-            </span>
-          </div>
-        </div>
-
-        <div className="mt-4 rounded-2xl border-4 border-line-deep bg-bezel p-3 sm:p-5">
-          <div className="relative mx-auto flex max-w-2xl items-center justify-center overflow-hidden rounded-xl border-2 border-ink/60 bg-bezel-deep">
+        <div className="mt-4 rounded-xl bg-graphite p-3 sm:p-6">
+          <div className="relative mx-auto flex max-w-2xl items-center justify-center overflow-hidden rounded-md bg-graphite-deep">
             <div
               ref={stageRef}
               className="mgba-stage flex aspect-3/2 w-full items-center justify-center"
@@ -379,26 +332,25 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               />
             )}
             {status === "loading" && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bezel-deep/90 text-sm font-bold text-field">
-                <p>Booting mGBA core...</p>
-                <p className="text-xs text-sky">Running locally via WebAssembly</p>
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-graphite-deep text-white">
+                <p>Starting the game…</p>
               </div>
             )}
             {status === "error" && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-bezel-deep/95 px-6 text-center text-sm font-bold text-field">
-                <p className="text-gold">Emulator could not start</p>
-                <p className="max-w-md text-xs text-line-lite">{errorMsg}</p>
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-graphite-deep px-6 text-center text-white">
+                <p className="font-semibold">The game couldn’t start</p>
+                <p className="max-w-md text-sm text-shell">{errorMsg}</p>
               </div>
             )}
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-line-lite">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={togglePause}
                 disabled={status !== "ready"}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-line bg-field px-3 py-1.5 font-extrabold text-line-deep disabled:opacity-45"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 font-semibold text-white bg-white/12 hover:bg-white/20 disabled:opacity-45"
               >
                 {paused ? (
                   <Play className="size-4" aria-hidden="true" />
@@ -411,7 +363,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 type="button"
                 onClick={() => void handleRestart()}
                 disabled={status !== "ready"}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-line bg-field px-3 py-1.5 font-extrabold text-line-deep disabled:opacity-45"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 font-semibold text-white bg-white/12 hover:bg-white/20 disabled:opacity-45"
               >
                 <RotateCcw className="size-4" aria-hidden="true" />
                 Reset
@@ -422,27 +374,23 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 disabled={status !== "ready"}
                 aria-pressed={lcdBlend}
                 className={
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 font-extrabold disabled:opacity-45 " +
-                  (lcdBlend
-                    ? "border-line bg-gold text-ink"
-                    : "border-line bg-field text-line-deep")
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 font-semibold disabled:opacity-45 " +
+                  (lcdBlend ? "bg-white text-ink" : "bg-white/12 text-white hover:bg-white/20")
                 }
               >
-                LCD blend
+                Blend frames
               </button>
               <button
                 type="button"
                 onClick={() => setPixelGrid((v) => !v)}
                 aria-pressed={pixelGrid}
                 className={
-                  "inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 px-3 py-1.5 font-extrabold " +
-                  (pixelGrid
-                    ? "border-line bg-gold text-ink"
-                    : "border-line bg-field text-line-deep")
+                  "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 font-semibold " +
+                  (pixelGrid ? "bg-white text-ink" : "bg-white/12 text-white hover:bg-white/20")
                 }
               >
                 <Grid className="size-4" aria-hidden="true" />
-                Grid
+                Pixel grid
               </button>
             </div>
 
@@ -452,7 +400,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 onClick={() => applyVolume(volume, !muted)}
                 disabled={status !== "ready"}
                 aria-label={muted ? "Unmute audio" : "Mute audio"}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-2 border-line bg-field px-2.5 text-line-deep disabled:opacity-45"
+                className="inline-flex size-11 items-center justify-center rounded-lg bg-white/12 text-white hover:bg-white/20 disabled:opacity-45"
               >
                 {muted ? (
                   <VolumeX className="size-4" aria-hidden="true" />
@@ -460,7 +408,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                   <Volume2 className="size-4" aria-hidden="true" />
                 )}
               </button>
-              <label className="flex items-center gap-2 text-xs text-field">
+              <label className="flex items-center gap-2 text-white">
                 <span className="sr-only">Volume</span>
                 <input
                   type="range"
@@ -469,23 +417,23 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                   step={0.05}
                   value={muted ? 0 : volume}
                   onChange={(e) => applyVolume(Number(e.target.value), false)}
-                  className="w-20 accent-gold"
+                  className="w-20 accent-white"
                 />
               </label>
               <button
                 type="button"
                 onClick={() => void takeSnapshot()}
                 disabled={status !== "ready"}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border-2 border-line bg-field px-3 py-1.5 font-extrabold text-line-deep disabled:opacity-45"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3.5 font-semibold text-white bg-white/12 hover:bg-white/20 disabled:opacity-45"
               >
                 <Camera className="size-4" aria-hidden="true" />
-                Snapshot
+                Screenshot
               </button>
               <button
                 type="button"
                 onClick={() => void toggleFullscreen()}
                 aria-label={fullscreen ? "Exit fullscreen" : "Fullscreen"}
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border-2 border-line bg-field px-2.5 text-line-deep"
+                className="inline-flex size-11 items-center justify-center rounded-lg bg-white/12 text-white hover:bg-white/20 disabled:opacity-45"
               >
                 {fullscreen ? (
                   <Minimize2 className="size-4" aria-hidden="true" />
@@ -496,12 +444,12 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-2 items-center gap-3 rounded-xl bg-bezel-deep/75 p-3 sm:grid-cols-[1fr_auto_1fr]">
+          <div className="mt-4 hidden grid-cols-2 items-end gap-3 pt-2 any-pointer-coarse:grid sm:grid-cols-[1fr_auto_1fr]">
             <div className="flex flex-col items-start gap-2">
               {system === "gba" && (
                 <TouchPadButton
                   keyDef={{ label: "L shoulder", code: "KeyA", key: "a" }}
-                  className="min-h-11 rounded-lg border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
+                  className="min-h-11 rounded-lg px-5 font-semibold bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
                   L
                 </TouchPadButton>
@@ -510,32 +458,30 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Up", code: "ArrowUp", key: "ArrowUp" }}
-                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
+                  className="flex size-12 items-center justify-center rounded-md bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
-                  U
+                  <ChevronUp className="size-5" aria-hidden="true" />
                 </TouchPadButton>
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Left", code: "ArrowLeft", key: "ArrowLeft" }}
-                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
+                  className="flex size-12 items-center justify-center rounded-md bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
-                  L
+                  <ChevronLeft className="size-5" aria-hidden="true" />
                 </TouchPadButton>
-                <span className="flex size-10 items-center justify-center rounded-md bg-bezel text-[10px] font-bold text-line-lite sm:size-11">
-                  PAD
-                </span>
+                <span className="rounded-md bg-white/12" />
                 <TouchPadButton
                   keyDef={{ label: "Right", code: "ArrowRight", key: "ArrowRight" }}
-                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
+                  className="flex size-12 items-center justify-center rounded-md bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
-                  R
+                  <ChevronRight className="size-5" aria-hidden="true" />
                 </TouchPadButton>
                 <span />
                 <TouchPadButton
                   keyDef={{ label: "Down", code: "ArrowDown", key: "ArrowDown" }}
-                  className="flex size-10 items-center justify-center rounded-md border-2 border-line bg-field text-xs font-extrabold text-line-deep sm:size-11"
+                  className="flex size-12 items-center justify-center rounded-md bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
-                  D
+                  <ChevronDown className="size-5" aria-hidden="true" />
                 </TouchPadButton>
                 <span />
               </div>
@@ -544,13 +490,13 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
             <div className="order-last col-span-2 flex items-center justify-center gap-3 sm:order-none sm:col-span-1">
               <TouchPadButton
                 keyDef={{ label: "Select", code: "ShiftRight", key: "Shift" }}
-                className="min-h-11 rounded-full border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
+                className="min-h-11 rounded-full px-5 text-sm font-semibold bg-white/12 text-white active:bg-white/30 touch-none select-none"
               >
                 Select
               </TouchPadButton>
               <TouchPadButton
                 keyDef={{ label: "Start", code: "Enter", key: "Enter" }}
-                className="min-h-11 rounded-full border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
+                className="min-h-11 rounded-full px-5 text-sm font-semibold bg-white/12 text-white active:bg-white/30 touch-none select-none"
               >
                 Start
               </TouchPadButton>
@@ -560,7 +506,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               {system === "gba" && (
                 <TouchPadButton
                   keyDef={{ label: "R shoulder", code: "KeyS", key: "s" }}
-                  className="min-h-11 rounded-lg border-2 border-line bg-field px-4 text-xs font-extrabold text-line-deep"
+                  className="min-h-11 rounded-lg px-5 font-semibold bg-white/12 text-white active:bg-white/30 touch-none select-none"
                 >
                   R
                 </TouchPadButton>
@@ -568,13 +514,13 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               <div className="flex items-center gap-2">
                 <TouchPadButton
                   keyDef={{ label: "B button", code: "KeyZ", key: "z" }}
-                  className="flex size-12 items-center justify-center rounded-full border-3 border-red-deep bg-red text-sm font-extrabold text-white"
+                  className="flex size-14 items-center justify-center rounded-full bg-red text-lg font-semibold text-white active:bg-red-deep touch-none select-none"
                 >
                   B
                 </TouchPadButton>
                 <TouchPadButton
                   keyDef={{ label: "A button", code: "KeyX", key: "x" }}
-                  className="-mt-3 flex size-12 items-center justify-center rounded-full border-3 border-red-deep bg-red text-sm font-extrabold text-white"
+                  className="-mt-3 flex size-14 items-center justify-center rounded-full bg-red text-lg font-semibold text-white active:bg-red-deep touch-none select-none"
                 >
                   A
                 </TouchPadButton>
@@ -583,23 +529,18 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
           </div>
         </div>
 
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <div className="rounded-xl bg-line-lite p-3">
-            <p className="text-xs font-extrabold text-line-deep">
-              Save state slots (OPFS browser storage)
-            </p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-10 grid gap-x-14 gap-y-10 md:grid-cols-2">
+          <div>
+            <h2 className="text-xl font-bold">Save states</h2>
+            <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-6">
               {[0, 1, 2, 3].map((slotIdx) => {
                 const slot = slots.find((s) => s.slot === slotIdx);
                 const thumb = thumbUrls[slotIdx];
                 return (
-                  <div
-                    key={slotIdx}
-                    className="flex flex-col gap-1.5 rounded-lg border-2 border-line/40 bg-field p-2"
-                  >
+                  <div key={slotIdx} className="flex flex-col gap-2">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-ink">Slot {slotIdx + 1}</span>
-                      <span className="text-[11px] font-semibold text-muted">
+                      <span className="font-semibold">Slot {slotIdx + 1}</span>
+                      <span className="text-sm text-soft">
                         {slot?.savedAt
                           ? slot.savedAt.toLocaleTimeString([], {
                               hour: "2-digit",
@@ -608,30 +549,30 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                           : "Empty"}
                       </span>
                     </div>
-                    {thumb && (
-                      <img
-                        src={thumb}
-                        alt={`Save slot ${slotIdx + 1}`}
-                        className="pixelated h-16 w-full rounded border border-line/40 bg-bezel object-contain"
-                      />
-                    )}
+                    <div className="aspect-3/2 overflow-hidden rounded-md bg-tint">
+                      {thumb && (
+                        <img
+                          src={thumb}
+                          alt={`Save slot ${slotIdx + 1}`}
+                          className="pixelated size-full object-contain"
+                        />
+                      )}
+                    </div>
                     <div className="flex gap-1">
                       <button
                         type="button"
                         disabled={status !== "ready"}
                         onClick={() => void saveSlot(slotIdx)}
-                        className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded bg-line px-2 text-xs font-bold text-white disabled:opacity-45"
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-tint px-2 text-sm font-semibold hover:bg-shell disabled:opacity-45"
                       >
-                        <Save className="size-3.5" aria-hidden="true" />
                         Save
                       </button>
                       <button
                         type="button"
                         disabled={status !== "ready" || !slot?.savedAt}
                         onClick={() => loadSlot(slotIdx)}
-                        className="inline-flex min-h-9 flex-1 items-center justify-center gap-1 rounded border border-line bg-field px-2 text-xs font-bold text-line-deep disabled:opacity-45"
+                        className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg bg-tint px-2 text-sm font-semibold hover:bg-shell disabled:opacity-45"
                       >
-                        <Download className="size-3.5" aria-hidden="true" />
                         Load
                       </button>
                       {slot?.savedAt && (
@@ -639,7 +580,7 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
                           type="button"
                           onClick={() => void clearSlot(slotIdx)}
                           aria-label={`Clear slot ${slotIdx + 1}`}
-                          className="inline-flex min-h-9 min-w-9 items-center justify-center rounded border border-line/50 bg-field text-red"
+                          className="inline-flex size-11 items-center justify-center rounded-lg text-red-deep hover:bg-tint"
                         >
                           <Trash2 className="size-3.5" aria-hidden="true" />
                         </button>
@@ -651,24 +592,23 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
             </div>
           </div>
 
-          <div className="rounded-xl bg-line-lite p-3 text-xs font-semibold text-ink">
-            <p className="font-extrabold text-line-deep">Controls & hardware persistence</p>
-            <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5">
-              <dt className="text-muted">D-Pad</dt>
-              <dd className="font-mono font-bold text-line-deep">Arrow keys</dd>
-              <dt className="text-muted">A / B</dt>
-              <dd className="font-mono font-bold text-line-deep">X / Z</dd>
-              <dt className="text-muted">L / R (GBA)</dt>
-              <dd className="font-mono font-bold text-line-deep">A / S</dd>
-              <dt className="text-muted">Start / Select</dt>
-              <dd className="font-mono font-bold text-line-deep">Enter / Right Shift</dd>
-              <dt className="text-muted">Controllers</dt>
-              <dd className="font-bold text-line-deep">USB &amp; Bluetooth auto-detected</dd>
-            </dl>
-            <p className="mt-3 text-muted">
-              Battery saves (SRAM / Flash) and save states stay inside your browser&apos;s OPFS
-              under namespace <code className="font-mono text-line-deep">{namespace}</code>. Powered
-              by mGBA (MPL-2.0).
+          <div>
+            <h2 className="text-xl font-bold">Controls</h2>
+            <div className="mt-3">
+              <Facts
+                rows={[
+                  ["D-pad", "Arrow keys"],
+                  ["A and B", "X and Z"],
+                  ...(system === "gba" ? ([["L and R", "A and S"]] as Fact[]) : []),
+                  ["Start", "Enter"],
+                  ["Select", "Right Shift"],
+                  ["Controller", "Plug one in or pair it"],
+                ]}
+              />
+            </div>
+            <p className="mt-4 max-w-[60ch] text-sm text-soft">
+              Saves stay in this browser, on this device. Clearing site data deletes them. Runs on
+              mGBA (MPL-2.0).
             </p>
           </div>
         </div>

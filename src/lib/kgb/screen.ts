@@ -58,10 +58,10 @@ export const SCREEN_H = 192;
 export const FRAME_BYTES = SCREEN_W * SCREEN_H * 2;
 
 export const INK = rgb555(0x0e, 0x0f, 0x0c);
-export const PAPER = rgb555(0xe6, 0xe1, 0xd3);
-export const BRASS = rgb555(0xd6, 0xb2, 0x5e);
-export const STAMP = rgb555(0xc4, 0x45, 0x36);
-export const DUST = rgb555(0x8d, 0x88, 0x78);
+export const PAPER = rgb555(0xec, 0xee, 0xf1);
+export const FRAME = rgb555(0xcb, 0xd0, 0xd7);
+export const STAMP = rgb555(0xcf, 0x33, 0x20);
+export const DUST = rgb555(0x5c, 0x64, 0x70);
 export const PANEL = rgb555(0x17, 0x19, 0x10);
 
 export function rgb555(r: number, g: number, b: number): number {
@@ -204,8 +204,8 @@ export type CarrierLabel = {
 };
 
 export function renderCarrierScreens(label: CarrierLabel): { top: Uint8Array; bottom: Uint8Array } {
-  const sky = rgb555(0x6e, 0xbc, 0xf2);
-  const frame = rgb555(0x3d, 0x62, 0xb8);
+  const sky = rgb555(0x28, 0x2c, 0x34);
+  const frame = rgb555(0x28, 0x2c, 0x34);
   const top = blankScreen(sky);
   const bottom = blankScreen(PAPER);
   fillRect(top, 0, 0, SCREEN_W, 6, frame);
