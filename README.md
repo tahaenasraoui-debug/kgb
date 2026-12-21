@@ -12,81 +12,82 @@
 
 </div>
 
-Files stay in your browser (or local terminal). Nothing is uploaded, and no external fonts or servers are contacted at runtime.
+Conversion happens in your browser or terminal. Your files are never uploaded.
 
-![KGB Walkthrough](docs/assets/demo.gif)
+![Files flying through a portal and becoming GBA cartridges, then DS cards](docs/assets/demo.gif)
 
-## Features
+The recording and screenshots use generated test files with made-up names, not real games.
 
-- **Batch conversion:** Drop as many `.cia`, `.cxi`, `.gba`, `.gb`, `.gbc`, or `.nds` files as you like. They convert one at a time in a Web Worker, a broken file never stops the rest, and you can click each cartridge to download its game or take everything as one ZIP (ROMs, DS files, or both).
-- **3D stage:** Cartridges leave a 3DS-style console, pass through a portal and come out as GBA or GB cartridges. A second portal turns them into DS cards. The models are generic, with no logos or game art. Rendering stops when nothing moves, and the page works fully without WebGL or with reduced motion.
-- **GBA VC (`AGB_FIRM`) CIA/CXI extraction:** Parses decrypted (`NoCrypto`) injects, strips boot preambles, decompresses BLZ `.code`, decodes the `0x360`-byte `.CAA` footer (save chip, RTC flag, LCD ghosting, sleep combo, and video LUT), trims optional trailing `0xFF` padding, and exports `.gba`, 48x48 SMDH PNG icons, `.caa.json`, and `.caa.bin`.
-- **GB & GBC VC RomFS extraction:** Parses 3DS IVFC Level-3 RomFS metadata (with raw signature scan fallback) to extract bank-exact `.gb` and `.gbc` ROMs alongside SMDH icons and headers.
-- **Preservation Digests:** Computes `CRC32`, `MD5`, `SHA-1`, and `SHA-256` digests in-browser and in CLI for No-Intro / preservation verification.
-- **In-Browser Handheld Player:** Plays extracted or standalone `.gba`, `.gb`, and `.gbc` ROMs locally via `@wasm-gaming/mgba-wasm` (`MPL-2.0`) with 4 OPFS save-state slots, battery saves, LCD blending, pixel grid, PNG screenshots, keyboard/gamepad bindings, and touch controls.
-- **DS Title Card Packing & Banner Studio:** Packs GBA/GB/GBC ROMs inside valid `.nds` carrier binaries with editable card metadata and dual-screen previews. The DS shows the card and stores the ROM; it does not run the game. On existing `.nds`/`.srl` ROMs, explores/extracts NitroFS files and patches `32x32` 4bpp icons (correctly reserving index `0` for transparency and updating DSi `0x0103` animated banner slots) plus Home Menu banner titles.
-- **Python 3 CLI (`public/kgb.py`):** Zero-dependency stdlib CLI synchronized with the TypeScript parsers for single or batch CIA extraction, NDS inspection/extraction, and DS carrier packing.
+## What it does
 
-## Scope & Legal Notes
+| You add | You get |
+| --- | --- |
+| `.cia` or `.cxi` | The `.gba`, `.gb` or `.gbc` game inside, plus its icon and save type |
+| `.gba`, `.gb` or `.gbc` | A `.nds` file that shows a title card and stores the ROM |
+| `.nds` | Any GBA, GB or GBC game stored inside, the other files, and a way to change the menu icon and title |
 
-- **GBA to CIA injection:** KGB inspects and extracts `.cia` files; it does not build `.cia` injects. Use an established injector such as NSUI or vcoven.
-- **Encrypted CIAs:** KGB reads decrypted (`NoCrypto`) containers. Decrypt encrypted dumps with GodMode9 on your console before loading.
-- **Use only files you own:** Do not upload, distribute, or share copyrighted ROM, BIOS, or CIA dumps. Use `--synth` / `--synth-gb` to generate synthetic fixtures for bug reports and testing.
+- **Convert many at once.** Drop in a batch and click any cartridge to download that game, or save them all as one ZIP of ROMs, DS files, or both. Files that can't be read are listed and skipped.
+- **Play in the browser.** Games run on mGBA with four save slots, screenshots, and keyboard, controller or touch controls. Saves stay in that browser.
+- **Check your ROMs.** Every ROM gets CRC32, MD5, SHA-1 and SHA-256 checksums to compare with a database. You can also cut the empty padding off GBA games extracted from 3DS files.
+- **Edit DS title cards.** Change the title, codes and icon before you download.
+- **Use the terminal.** `public/kgb.py` does the extraction and DS packing without a browser. It's one Python file with no dependencies.
+
+The 3D scene uses generic models with no logos or game art. If 3D isn't available, the scene is hidden and downloads still work.
+
+## Limits
+
+- **DS files don't run the game.** A DS shows the title card. The ROM is only stored inside, and you can extract it again.
+- **3DS files must be decrypted.** Use GodMode9 on your console first.
+- **KGB doesn't make `.cia` files.** It only extracts from them. To build one, use an injector such as NSUI.
+- **Only use games you own.** Don't share ROM, BIOS or CIA files. For bug reports, make a test file with `--synth` or `--synth-gb`.
 
 ## Screenshots
 
-| Desktop (`1440x900`) | Mobile (`390x844`) |
+| Desktop | Phone |
 | :---: | :---: |
-| ![KGB Desktop](docs/assets/desktop.png) | ![KGB Mobile](docs/assets/mobile.png) |
+| ![KGB on a desktop with eleven converted games](docs/assets/desktop.png) | ![KGB on a phone with seven converted games](docs/assets/mobile.png) |
 
-## Quick Start
+## Run it locally
 
-Requires **Node.js 22.6+** (for `--experimental-strip-types`) and **Python 3.10+** for the CLI.
+You need Node.js 22.6 or newer. The terminal tool needs Python 3.10 or newer.
 
 ```bash
-npm ci --no-audit --no-fund
+npm ci --legacy-peer-deps
 npm run dev
 ```
 
-Open `http://localhost:8080` in your browser. `postinstall`/`predev`/`prebuild` automatically copy `mgba.js` and `mgba.wasm` from `@wasm-gaming/mgba-wasm` into the gitignored `public/mgba/` directory.
+Then open `http://localhost:8080`.
 
-Build and preview locally:
+`npm run build` makes a Vercel build. For a plain Node server, run `NITRO_PRESET=node-server npm run build`.
 
-```bash
-npm run build
-npm run preview
-```
-
-`npm run build` outputs for Vercel by default via Nitro (`NITRO_PRESET=vercel`). To target a generic Node server or another Nitro preset, pass `NITRO_PRESET=node-server npm run build`.
-
-## Python CLI (`public/kgb.py`)
+## Use it from a terminal
 
 ```bash
-# Extract ROM, .caa.json, .caa.bin, and 48x48 .png icon (single or batch)
+# Extract games, icons and save details, and cut the padding
 python3 public/kgb.py game.cia more.cia -o ./out --trim-ff
 
-# Extract and also pack a .nds title-card carrier
+# Also make a DS file
 python3 public/kgb.py game.cia -o ./out --pack-nds
 
-# Inspect a .nds file, extract embedded GBA/GB/GBC + icon (or all NitroFS files)
+# Take everything out of a DS file
 python3 public/kgb.py cart.nds -o ./out --extract-all
 
-# Generate synthetic GBA or GB test .cia files and run built-in self-tests
+# Make test files, or check that the script works
 python3 public/kgb.py --synth sample-gba.cia
 python3 public/kgb.py --synth-gb sample-gb.cia
 python3 public/kgb.py --self-test
 ```
 
-## Architecture
+## Code layout
 
-- `src/components/kgb-app.tsx` & `src/components/kgb/`: Page layout, game list, CIA/ROM/NDS detail views, DS carrier packer, mGBA emulator shell, and CLI viewer. `games.ts` holds the file and naming logic.
-- `src/components/kgb/stage/`: The Three.js portal scene, loaded only when needed.
-- `src/lib/kgb/zip.ts`: Store-only ZIP writer for batch downloads.
-- `src/lib/kgb/`: Binary parsers, encoders, hashes, and Web Worker bridge (`parse.ts`, `romfs.ts`, `gb.ts`, `gba.ts`, `blz.ts`, `smdh.ts`, `nds.ts`, `screen.ts`, `crc16.ts`, `hash.ts`, `format.ts`, `synthetic.ts`, `worker.ts`, `worker-client.ts`).
-- `public/kgb.py`: Standalone Python 3 CLI kept in schema and format lockstep with `src/lib/kgb/`.
-- `scripts/sync-mgba.mjs`: Syncs `mgba.js` & `mgba.wasm` from `@wasm-gaming/mgba-wasm` into `public/mgba/`.
+- `src/components/kgb-app.tsx`: the page.
+- `src/components/kgb/`: the game list, detail views and player. `games.ts` handles files and names.
+- `src/components/kgb/stage/`: the Three.js scene, loaded separately from the rest of the page.
+- `src/lib/kgb/`: file parsers, DS packing, checksums and ZIP writing. Parsing and packing run in a Web Worker.
+- `public/kgb.py`: the terminal version. Keep its output in step with `src/lib/kgb/`.
+- `scripts/sync-mgba.mjs`: copies the mGBA files into `public/mgba/` on install and build.
 
-## Verification
+## Checks
 
 ```bash
 npm run format:check
@@ -99,10 +100,8 @@ npm run build
 
 ## Contributing
 
-1. Fork or branch from `main` for focused bug fixes, format parsers, or UI improvements.
-2. Run all commands in **Verification** above before opening a pull request. Never commit real ROM or CIA files.
+Branch from `main` and run the checks above before you open a pull request. Never commit real ROM or CIA files.
 
-## License & Attribution
+## License
 
-- KGB source code: MIT License ([LICENSE](LICENSE)).
-- In-browser emulation powered by [@wasm-gaming/mgba-wasm](https://github.com/wasm-gaming/mGBA-wasm) (mGBA compiled to WebAssembly, licensed under MPL-2.0).
+KGB is released under the [MIT License](LICENSE). The player uses [@wasm-gaming/mgba-wasm](https://github.com/wasm-gaming/mGBA-wasm), a WebAssembly build of mGBA under MPL-2.0.
