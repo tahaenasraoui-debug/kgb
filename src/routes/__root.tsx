@@ -3,7 +3,7 @@ import appCss from "../styles.css?url";
 
 const APP_NAME = "KGB";
 const APP_DESCRIPTION =
-  "Extract GBA, GB, and GBC ROMs from 3DS Virtual Console CIAs, verify hashes, pack DS title cards, patch DS icons, or play in your browser.";
+  "Turn GBA, GB and GBC games in 3DS .cia files back into ROMs. Convert a whole batch in your browser, play them, or make DS files. Nothing is uploaded.";
 
 export const Route = createRootRoute({
   head: () => ({
@@ -12,7 +12,7 @@ export const Route = createRootRoute({
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: APP_NAME },
       { name: "description", content: APP_DESCRIPTION },
-      { name: "theme-color", content: "#8fd4f8" },
+      { name: "theme-color", content: "#cbd0d7" },
       { property: "og:type", content: "website" },
       { property: "og:title", content: APP_NAME },
       { property: "og:description", content: APP_DESCRIPTION },
