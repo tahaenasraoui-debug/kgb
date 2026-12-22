@@ -2,6 +2,8 @@ import { Download } from "lucide-react";
 import { HeaderIconFields, Rgb555Canvas } from "./shared";
 
 export function CarrierPanel({
+  runsGame,
+  bigSave,
   embedName,
   top,
   bottom,
@@ -21,6 +23,10 @@ export function CarrierPanel({
   onPick,
   onClearPick,
 }: {
+  /** The game runs on a DS. Otherwise the file only shows a title card. */
+  runsGame: boolean;
+  /** The game saves more than the 8 KB that melonDS offers. */
+  bigSave: boolean;
   embedName: string;
   top: Uint8Array;
   bottom: Uint8Array;
@@ -43,15 +49,31 @@ export function CarrierPanel({
   return (
     <section className="min-w-0">
       <h2 className="text-xl font-bold">DS file</h2>
-      <p className="mt-1.5 max-w-[60ch] text-soft">
-        Shows this title card on a DS and keeps the ROM inside as {embedName}. It doesn’t run the
-        game on the DS.
-      </p>
-
-      <div className="mt-5 grid w-70 gap-3 rounded-lg bg-graphite-deep p-3">
-        <Rgb555Canvas pixels={top} label="DS top screen" />
-        <Rgb555Canvas pixels={bottom} label="DS bottom screen" />
-      </div>
+      {runsGame ? (
+        <div className="mt-1.5 grid max-w-[60ch] gap-2 text-soft">
+          <p>
+            Plays the game in a DS emulator or on a flashcart. The emulator it needs is built in.
+            Tested in melonDS, but not on a real DS yet.
+          </p>
+          {bigSave && (
+            <p>
+              This game can’t save in melonDS, which gives these files too little space. On a
+              flashcart, it saves to the SD card.
+            </p>
+          )}
+        </div>
+      ) : (
+        <>
+          <p className="mt-1.5 max-w-[60ch] text-soft">
+            Shows this title card on a DS and keeps the ROM inside as {embedName}. It doesn’t run
+            the game on the DS.
+          </p>
+          <div className="mt-5 grid w-70 gap-3 rounded-lg bg-graphite-deep p-3">
+            <Rgb555Canvas pixels={top} label="DS top screen" />
+            <Rgb555Canvas pixels={bottom} label="DS bottom screen" />
+          </div>
+        </>
+      )}
 
       <div className="mt-5 grid max-w-md grid-cols-2 gap-x-3 gap-y-4">
         <label className="col-span-2 text-sm font-semibold">
@@ -64,26 +86,30 @@ export function CarrierPanel({
             className="field mt-1.5 text-base font-normal"
           />
         </label>
-        <label className="text-sm font-semibold">
-          Game code
-          <input
-            type="text"
-            maxLength={4}
-            value={customCode}
-            onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
-            className="field mt-1.5 text-base font-normal"
-          />
-        </label>
-        <label className="text-sm font-semibold">
-          Maker code
-          <input
-            type="text"
-            maxLength={2}
-            value={customMaker}
-            onChange={(e) => setCustomMaker(e.target.value.toUpperCase())}
-            className="field mt-1.5 text-base font-normal"
-          />
-        </label>
+        {!runsGame && (
+          <>
+            <label className="text-sm font-semibold">
+              Game code
+              <input
+                type="text"
+                maxLength={4}
+                value={customCode}
+                onChange={(e) => setCustomCode(e.target.value.toUpperCase())}
+                className="field mt-1.5 text-base font-normal"
+              />
+            </label>
+            <label className="text-sm font-semibold">
+              Maker code
+              <input
+                type="text"
+                maxLength={2}
+                value={customMaker}
+                onChange={(e) => setCustomMaker(e.target.value.toUpperCase())}
+                className="field mt-1.5 text-base font-normal"
+              />
+            </label>
+          </>
+        )}
       </div>
 
       <div className="mt-5">
