@@ -28,6 +28,13 @@ export function CliPanel({
           {copied ? "Copied" : "Copy the script"}
         </button>
       </div>
+      <p className="mt-4 max-w-[65ch] text-soft">
+        To make GB and GBC games playable on a DS, put{" "}
+        <a href="/ds-player.bin" download="ds-player.bin" className="font-semibold underline">
+          ds-player.bin
+        </a>{" "}
+        in the same folder as the script.
+      </p>
       <dl className="mt-10 max-w-3xl">
         {EXAMPLES.map(([what, command]) => (
           <div key={command} className="border-t border-rule py-4">

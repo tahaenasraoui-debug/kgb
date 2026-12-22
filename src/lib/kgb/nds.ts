@@ -1,4 +1,5 @@
 import { crc16 } from "./crc16.ts";
+import { crc32 } from "./hash.ts";
 import { looksLikeGb, readGbHeader, type GbHeader } from "./gb.ts";
 import { readGbaHeader } from "./gba.ts";
 import {
@@ -183,10 +184,36 @@ export function carrierReadmeFor(embedName = "rom.gba"): string {
   return `KGB NDS carrier\nThis is not a port. ${embedName} is the original ROM image, byte for byte.\nBooting this file only shows the label. Extract ${embedName} to play.\n`;
 }
 
+/** Every playable file carries this code, so it never passes for a retail DS game. */
+export const PLAYER_CODE = "KGBE";
+
+// Where ds-player/ expects its game, counted from the start of its program.
+const PLAYER_INFO = 0x17fff0;
+const PLAYER_GAME = 0x180000;
+const PLAYER_ROOM = 0x17f000;
+const PLAYER_ARM9_ENTRY = 0x02000800;
+const PLAYER_ARM7_RAM = 0x02380000;
+const PLAYER_MAX_GAME = PLAYER_ARM7_RAM - 0x02000000 - PLAYER_GAME;
+/** Cartridge types the DS player emulates: plain, MBC1, MBC2, MBC3, MBC5, HuC1 and HuC3. */
+const PLAYER_CARTRIDGES = new Set([
+  0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x08, 0x09, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x19, 0x1a, 0x1b,
+  0x1c, 0x1d, 0x1e, 0xfe, 0xff,
+]);
+
+/** Whether a ROM can run on a DS inside KGB's own player. GBA games never can. */
+export function runsOnDs(rom: Uint8Array): boolean {
+  return (
+    looksLikeGb(rom) &&
+    rom.length >= 0x8000 &&
+    rom.length <= PLAYER_MAX_GAME &&
+    PLAYER_CARTRIDGES.has(rom[0x147]!)
+  );
+}
+
 const ARM9_RAM = 0x02000000;
 const ARM7_RAM = 0x03800000;
 const VRAM_A = 0x06800000;
-const VRAM_C = 0x06840000;
+const VRAM_C = 0x06200000;
 
 export type NdsFile = { name: string; start: number; size: number };
 
@@ -232,6 +259,8 @@ export type CarrierInput = {
    * Omitted keeps the text seal (game code in a light frame).
    */
   bannerImage?: RgbaImage | null;
+  /** The contents of ds-player.bin. With it, the file runs the game instead of showing a card. */
+  player?: Uint8Array | null;
 };
 
 function u16(data: Uint8Array, off: number): number {
@@ -292,9 +321,7 @@ export function looksLikeGba(rom: Uint8Array): boolean {
 
 type ArmOp =
   | { op: "ldr"; rd: number; key: string }
-  | { op: "mov"; rd: number; imm: number }
   | { op: "str"; rd: number; rn: number }
-  | { op: "strb"; rd: number; rn: number }
   | { op: "strp"; rd: number; rn: number; imm: number }
   | { op: "ldrp"; rd: number; rn: number; imm: number }
   | { op: "subs"; rd: number; rn: number; imm: number }
@@ -325,16 +352,12 @@ function encodeArm(
       const imm = flat.length * 4 + slot * 4 - (addr + 8);
       if (imm < 0 || imm > 0xfff) throw new Error(`Literal pool is out of reach (${imm}).`);
       word = 0xe59f0000 | (op.rd << 12) | (imm & 0xfff);
-    } else if (op.op === "mov") {
-      word = 0xe3a00000 | (op.rd << 12) | (op.imm & 0xff);
     } else if (op.op === "str") {
       word = 0xe5800000 | (op.rn << 16) | (op.rd << 12);
-    } else if (op.op === "strb") {
-      word = 0xe5c00000 | (op.rn << 16) | (op.rd << 12);
     } else if (op.op === "strp") {
-      word = 0xe4a00000 | (op.rn << 16) | (op.rd << 12) | (op.imm & 0xfff);
+      word = 0xe4800000 | (op.rn << 16) | (op.rd << 12) | (op.imm & 0xfff);
     } else if (op.op === "ldrp") {
-      word = 0xe4b00000 | (op.rn << 16) | (op.rd << 12) | (op.imm & 0xfff);
+      word = 0xe4900000 | (op.rn << 16) | (op.rd << 12) | (op.imm & 0xfff);
     } else if (op.op === "subs") {
       word = 0xe2500000 | (op.rn << 16) | (op.rd << 12) | (op.imm & 0xff);
     } else if (op.op === "b") {
@@ -356,22 +379,44 @@ function encodeArm(
   return { code: words, labels };
 }
 
-/** ARM9 image: stub that copies the two label framebuffers into VRAM, then the pixels. */
+/** Emulators overwrite the first 2 KB of the program while booting, so the code starts after it. */
+const CARD_ENTRY = 0x800;
+
+/** Hardware setup for the card: the top screen shows VRAM A, the bottom one a bitmap in VRAM C. */
+const CARD_REGISTERS: [number, number][] = [
+  [0x04000304, 0x00008203], // Both screens on, main one on top
+  [0x04000240, 0x00840080], // VRAM A as plain memory, VRAM C as the bottom screen's background
+  [0x0400006c, 0], // Normal brightness
+  [0x0400106c, 0],
+  [0x04000000, 0x00020000], // Top: show VRAM A directly
+  [0x04001000, 0x00010805], // Bottom: mode 5 with background 3
+  [0x0400100c, 0x40840000], // Background 3 is a 256x256 bitmap in full color
+  [0x04001030, 0x00000100], // Not scaled, rotated or moved
+  [0x04001034, 0x01000000],
+  [0x04001038, 0],
+  [0x0400103c, 0],
+];
+
+/** ARM9 image: a stub that copies the two label framebuffers into VRAM, then the pixels. */
 export function buildArm9Image(top: Uint8Array, bottom: Uint8Array): Uint8Array {
+  const pool: Record<string, number> = {
+    srcTop: 0,
+    dstTop: VRAM_A,
+    words: FRAME_BYTES / 4,
+    srcBot: 0,
+    dstBot: VRAM_C,
+  };
+  const setup = CARD_REGISTERS.flatMap(([address, value], index): ArmOp[] => {
+    pool[`address${index}`] = address;
+    pool[`value${index}`] = value;
+    return [
+      { op: "ldr", rd: 4, key: `address${index}` },
+      { op: "ldr", rd: 0, key: `value${index}` },
+      { op: "str", rd: 0, rn: 4 },
+    ];
+  });
   const ops: ArmOp[] = [
-    { op: "ldr", rd: 4, key: "powAddr" },
-    { op: "ldr", rd: 0, key: "powVal" },
-    { op: "str", rd: 0, rn: 4 },
-    { op: "ldr", rd: 4, key: "vramA" },
-    { op: "mov", rd: 0, imm: 0x80 },
-    { op: "strb", rd: 0, rn: 4 },
-    { op: "ldr", rd: 4, key: "vramC" },
-    { op: "strb", rd: 0, rn: 4 },
-    { op: "ldr", rd: 4, key: "disp" },
-    { op: "ldr", rd: 0, key: "mode" },
-    { op: "str", rd: 0, rn: 4 },
-    { op: "ldr", rd: 4, key: "dispSub" },
-    { op: "str", rd: 0, rn: 4 },
+    ...setup,
     { op: "ldr", rd: 0, key: "srcTop" },
     { op: "ldr", rd: 1, key: "dstTop" },
     { op: "ldr", rd: 2, key: "words" },
@@ -389,30 +434,16 @@ export function buildArm9Image(top: Uint8Array, bottom: Uint8Array): Uint8Array 
     { op: "b", cond: 0x1, target: "copy" },
     { op: "bx", rn: 14 },
   ];
-  const instrs = ops.filter((op) => op.op !== "label").length;
-  const poolSlots = 12;
-  const codeBytes = (instrs + poolSlots) * 4;
-  const srcTop = ARM9_RAM + codeBytes;
-  const pool = {
-    powAddr: 0x04000304,
-    powVal: 0x00000203,
-    vramA: 0x04000240,
-    vramC: 0x04000242,
-    disp: 0x04000000,
-    mode: 0x00020000,
-    dispSub: 0x04001000,
-    srcTop,
-    dstTop: VRAM_A,
-    words: FRAME_BYTES / 4,
-    srcBot: srcTop + FRAME_BYTES,
-    dstBot: VRAM_C,
-  };
-  const { code } = encodeArm(ops, pool);
-  if (code.length !== codeBytes) throw new Error("ARM9 stub size drifted.");
-  const image = new Uint8Array(codeBytes + FRAME_BYTES * 2);
-  image.set(code, 0);
-  image.set(top, codeBytes);
-  image.set(bottom, codeBytes + FRAME_BYTES);
+  const instructions = ops.filter((op) => op.op !== "label").length;
+  const pixels = CARD_ENTRY + (instructions + Object.keys(pool).length) * 4;
+  pool.srcTop = ARM9_RAM + pixels;
+  pool.srcBot = pool.srcTop + FRAME_BYTES;
+  const image = new Uint8Array(pixels + FRAME_BYTES * 2);
+  image.set(encodeArm(ops, pool).code, CARD_ENTRY);
+  image.set(top, pixels);
+  image.set(bottom, pixels + FRAME_BYTES);
+  // A bitmap background only draws pixels whose top bit is set.
+  for (let off = pixels + 1; off < image.length; off += 2) image[off]! |= 0x80;
   return image;
 }
 
@@ -422,10 +453,11 @@ export function buildArm9Image(top: Uint8Array, bottom: Uint8Array): Uint8Array 
  */
 export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8Array } {
   const ram = new Uint8Array(arm9);
-  const vram = new Uint8Array(0x80000);
+  const vramA = new Uint8Array(0x20000);
+  const vramC = new Uint8Array(0x20000);
   const regs = new Uint32Array(16);
   let z = false;
-  let pc = 0;
+  let pc = CARD_ENTRY;
   let steps = 0;
   const read32 = (addr: number): number => {
     let buf: Uint8Array;
@@ -433,9 +465,12 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
     if (addr >= ARM9_RAM && addr < ARM9_RAM + ram.length) {
       buf = ram;
       off = addr - ARM9_RAM;
-    } else if (addr >= VRAM_A && addr < VRAM_A + vram.length) {
-      buf = vram;
+    } else if (addr >= VRAM_A && addr < VRAM_A + vramA.length) {
+      buf = vramA;
       off = addr - VRAM_A;
+    } else if (addr >= VRAM_C && addr < VRAM_C + vramC.length) {
+      buf = vramC;
+      off = addr - VRAM_C;
     } else return 0;
     return (buf[off]! | (buf[off + 1]! << 8) | (buf[off + 2]! << 16) | (buf[off + 3]! << 24)) >>> 0;
   };
@@ -445,9 +480,12 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
     if (addr >= ARM9_RAM && addr < ARM9_RAM + ram.length) {
       buf = ram;
       off = addr - ARM9_RAM;
-    } else if (addr >= VRAM_A && addr < VRAM_A + vram.length) {
-      buf = vram;
+    } else if (addr >= VRAM_A && addr < VRAM_A + vramA.length) {
+      buf = vramA;
       off = addr - VRAM_A;
+    } else if (addr >= VRAM_C && addr < VRAM_C + vramC.length) {
+      buf = vramC;
+      off = addr - VRAM_C;
     }
     if (!buf || off + 3 >= buf.length) return;
     buf[off] = value & 0xff;
@@ -467,19 +505,14 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
       const addr = (up ? base + imm : base - imm) >>> 0;
       regs[rd] = read32(ARM9_RAM + addr);
       pc += 4;
-    } else if ((word & 0x0ff00000) === 0x03a00000) {
-      regs[rd] = word & 0xff;
-      pc += 4;
     } else if ((word & 0x0ff00fff) === 0x05800000) {
       write32(regs[rn]!, regs[rd]!);
       pc += 4;
-    } else if ((word & 0x0ff00fff) === 0x05c00000) {
-      pc += 4;
-    } else if ((word & 0x0ff00000) === 0x04a00000) {
+    } else if ((word & 0x0ff00000) === 0x04800000) {
       write32(regs[rn]!, regs[rd]!);
       regs[rn] = (regs[rn]! + (word & 0xfff)) >>> 0;
       pc += 4;
-    } else if ((word & 0x0ff00000) === 0x04b00000) {
+    } else if ((word & 0x0ff00000) === 0x04900000) {
       regs[rd] = read32(regs[rn]!);
       regs[rn] = (regs[rn]! + (word & 0xfff)) >>> 0;
       pc += 4;
@@ -502,7 +535,7 @@ export function runArm9Blit(arm9: Uint8Array): { top: Uint8Array; bottom: Uint8A
       throw new KgbError(`Stub hit an unexpected instruction at ${pc.toString(16)}.`);
     }
   }
-  return { top: vram.slice(0, FRAME_BYTES), bottom: vram.slice(0x40000, 0x40000 + FRAME_BYTES) };
+  return { top: vramA.slice(0, FRAME_BYTES), bottom: vramC.slice(0, FRAME_BYTES) };
 }
 
 // Index 0 is transparent per GBATEK 4bpp NDS banner specification.
@@ -984,8 +1017,34 @@ export function extractNitroFile(rom: Uint8Array, file: NdsFile): Uint8Array {
   return rom.slice(file.start, file.start + file.size);
 }
 
-function buildFnt(embedName = "rom.gba"): Uint8Array {
-  const names = [embedName, "readme.txt"];
+/** Puts the game where the player looks for it. The layout of ds-player.bin is in tools/bundle.py. */
+function buildPlayer(bundle: Uint8Array, game: Uint8Array) {
+  const [arm9Size, arm7Size, noticeSize] = [4, 8, 12].map((off) =>
+    bundle.length >= 16 ? u32(bundle, off) : 0,
+  ) as [number, number, number];
+  if (
+    readAscii(bundle, 0, 4) !== "KGBP" ||
+    bundle.length !== 16 + arm9Size + arm7Size + noticeSize ||
+    arm9Size > PLAYER_ROOM
+  ) {
+    throw new KgbError("The DS player didn’t load properly. Reload the page and try again.");
+  }
+  if (!runsOnDs(game)) throw new KgbError("This game can’t run in the DS player.");
+  const arm9 = new Uint8Array(alignUp(PLAYER_GAME + game.length, 4));
+  arm9.set(bundle.subarray(16, 16 + arm9Size));
+  arm9.set(asciiFit("KGBR", 4), PLAYER_INFO);
+  putU32(arm9, PLAYER_INFO + 4, game.length);
+  putU32(arm9, PLAYER_INFO + 8, parseInt(crc32(game), 16));
+  arm9.set(game, PLAYER_GAME);
+  return {
+    arm9,
+    arm7: bundle.subarray(16 + arm9Size, 16 + arm9Size + arm7Size),
+    notices: bundle.subarray(16 + arm9Size + arm7Size),
+  };
+}
+
+function buildFnt(embedName = "rom.gba", textName = "readme.txt"): Uint8Array {
+  const names = [embedName, textName];
   let nameBytes = 1;
   for (const name of names) nameBytes += 1 + name.length;
   const fnt = new Uint8Array(8 + nameBytes);
@@ -1025,6 +1084,11 @@ function carrierLabel(input: CarrierInput): CarrierLabel {
   };
 }
 
+function buildCardProgram(label: CarrierLabel): Uint8Array {
+  const { top, bottom } = renderCarrierScreens(label);
+  return buildArm9Image(top, bottom);
+}
+
 export function packGbaAsNds(input: CarrierInput): Uint8Array {
   if (input.rom.length < 0xc0) {
     throw new KgbError("That file is too small to be a GBA cartridge.");
@@ -1036,13 +1100,19 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
       ? "GB"
       : "GBA";
   const label = carrierLabel(input);
-  const screens = renderCarrierScreens(label);
-  const arm9 = buildArm9Image(screens.top, screens.bottom);
-  const arm7 = Uint8Array.of(0xfe, 0xff, 0xff, 0xea);
-  const fnt = buildFnt(embedName);
+  const player = input.player ? buildPlayer(input.player, input.rom) : null;
+  const arm9: Uint8Array = player ? player.arm9 : buildCardProgram(label);
+  const arm7 = player?.arm7 ?? Uint8Array.of(0xfe, 0xff, 0xff, 0xea);
+  const fnt = buildFnt(embedName, player ? "licenses.txt" : "readme.txt");
   const bannerIcon = input.bannerImage ? quantizeToBanner(input.bannerImage) : null;
-  const banner = buildBanner(label.title, label.gameCode, bannerIcon, null, badge);
-  const readme = new TextEncoder().encode(carrierReadmeFor(embedName));
+  const banner: Uint8Array = buildBanner(
+    label.title,
+    label.gameCode,
+    bannerIcon,
+    player ? label.title : null,
+    badge,
+  );
+  const readme = player?.notices ?? new TextEncoder().encode(carrierReadmeFor(embedName));
 
   let cursor = 0x4000;
   const arm9Off = cursor;
@@ -1055,9 +1125,9 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
   cursor = alignUp(cursor + 16, 0x200);
   const bannerOff = cursor;
   cursor = alignUp(cursor + banner.length, 0x200);
-  const romOff = cursor;
-  cursor += input.rom.length;
-  cursor = alignUp(cursor, 4);
+  // A playable file already holds the game inside its program, so its file list points there.
+  const romOff = player ? arm9Off + PLAYER_GAME : cursor;
+  if (!player) cursor = alignUp(cursor + input.rom.length, 4);
   const readmeOff = cursor;
   cursor += readme.length;
 
@@ -1073,12 +1143,12 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
   rom.set(input.rom, romOff);
   rom.set(readme, readmeOff);
 
-  const code = (label.gameCode || "KGBX")
+  const code = (player ? PLAYER_CODE : label.gameCode || "KGBX")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "X")
     .padEnd(4, "X")
     .slice(0, 4);
-  const maker = (label.maker || "01")
+  const maker = (player ? "K1" : label.maker || "01")
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, "0")
     .padEnd(2, "0")
@@ -1091,12 +1161,12 @@ export function packGbaAsNds(input: CarrierInput): Uint8Array {
   rom[0x14] = deviceCapacity(rom.length);
   rom[0x1e] = label.version & 0xff;
   putU32(rom, 0x20, arm9Off);
-  putU32(rom, 0x24, ARM9_RAM);
+  putU32(rom, 0x24, player ? PLAYER_ARM9_ENTRY : ARM9_RAM + CARD_ENTRY);
   putU32(rom, 0x28, ARM9_RAM);
   putU32(rom, 0x2c, arm9.length);
   putU32(rom, 0x30, arm7Off);
-  putU32(rom, 0x34, ARM7_RAM);
-  putU32(rom, 0x38, ARM7_RAM);
+  putU32(rom, 0x34, player ? PLAYER_ARM7_RAM : ARM7_RAM);
+  putU32(rom, 0x38, player ? PLAYER_ARM7_RAM : ARM7_RAM);
   putU32(rom, 0x3c, arm7.length);
   putU32(rom, 0x40, fntOff);
   putU32(rom, 0x44, fnt.length);

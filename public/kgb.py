@@ -902,14 +902,69 @@ def parse_nds(rom: bytes) -> dict:
     }
 
 
-def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", version: int = 0, embed_name: str = "rom.gba") -> bytes:
-    """Create a valid DS carrier binary embedding the handheld ROM in NitroFS."""
+PLAYER_CODE = "KGBE"  # Every playable file carries this code, so it never passes for a retail DS game.
+PLAYER_FILE = "ds-player.bin"
+PLAYER_INFO = 0x17FFF0  # Where ds-player/ expects its game, counted from the start of its program.
+PLAYER_GAME = 0x180000
+PLAYER_ROOM = 0x17F000
+PLAYER_ARM9_ENTRY = 0x02000800
+PLAYER_ARM7_RAM = 0x02380000
+PLAYER_MAX_GAME = PLAYER_ARM7_RAM - 0x02000000 - PLAYER_GAME
+# Cartridge types the DS player emulates: plain, MBC1, MBC2, MBC3, MBC5, HuC1 and HuC3.
+PLAYER_CARTRIDGES = {0, 1, 2, 3, 5, 6, 8, 9, *range(0x0F, 0x14), *range(0x19, 0x1F), 0xFE, 0xFF}
+
+
+def runs_on_ds(rom: bytes) -> bool:
+    """Whether a ROM can run on a DS inside KGB's own player. GBA games never can."""
+    return 0x8000 <= len(rom) <= PLAYER_MAX_GAME and rom[0x104:0x134] == GB_LOGO and rom[0x147] in PLAYER_CARTRIDGES
+
+
+def build_player(bundle: bytes, rom: bytes, chip: int = 0) -> tuple[bytes, bytes, bytes]:
+    """Put the game where the player looks for it. The layout is in ds-player/tools/bundle.py.
+
+    `chip` names the save chip for the ds-player tests. Real files leave it at 0.
+    """
+    sizes = struct.unpack_from("<3I", bundle, 4) if len(bundle) >= 16 else (0, 0, 0)
+    if bundle[:4] != b"KGBP" or len(bundle) != 16 + sum(sizes) or sizes[0] > PLAYER_ROOM:
+        raise KgbError(f"{PLAYER_FILE} is damaged. Download it again.")
+    arm9_end = 16 + sizes[0]
+    arm7_end = arm9_end + sizes[1]
+    info = struct.pack("<4sIII", b"KGBR", len(rom), zlib.crc32(rom), chip)
+    arm9 = bundle[16:arm9_end].ljust(PLAYER_INFO, b"\0") + info + rom
+    return arm9.ljust(align_up(len(arm9), 4), b"\0"), bundle[arm9_end:arm7_end], bundle[arm7_end:]
+
+
+def make_nds(rom: bytes, title: str, code: str, maker: str, version: int, embed_name: str) -> bytes:
+    """A playable .nds when the game can run on a DS and the player is here, else a file that only stores the ROM."""
+    if not runs_on_ds(rom):
+        return _pack_nds_carrier(rom, title, code, maker, version, embed_name)
+    try:
+        bundle = Path(__file__).with_name(PLAYER_FILE).read_bytes()
+    except OSError:
+        print(f"note      this .nds only stores the ROM. For a playable one, put {PLAYER_FILE} next to kgb.py", file=sys.stderr)
+        return _pack_nds_carrier(rom, title, code, maker, version, embed_name)
+    return _pack_nds_carrier(rom, title, PLAYER_CODE, "K1", version, embed_name, build_player(bundle, rom))
+
+
+def _pack_nds_carrier(
+    rom: bytes,
+    title: str,
+    code: str,
+    maker: str = "01",
+    version: int = 0,
+    embed_name: str = "rom.gba",
+    player: tuple[bytes, bytes, bytes] | None = None,
+) -> bytes:
+    """Create a valid DS binary embedding the handheld ROM in NitroFS: a blank one, or `player`."""
     if len(rom) < 0xC0:
         raise KgbError("ROM is too small to pack into an NDS carrier.")
-    # Minimal ARM9 hang loop + two blank framebuffers (matches DS VRAM carrier layout).
+    # Only the website draws the title card. This program just stops, so the screens stay blank.
     arm9 = struct.pack("<I", 0xEAFFFFFE) + b"\x00" * (256 * 192 * 4)
     arm7 = struct.pack("<I", 0xEAFFFFFE)
     names = [embed_name, "readme.txt"]
+    if player:
+        arm9, arm7, notices = player
+        names[1] = "licenses.txt"
     fnt = bytearray(8 + sum(1 + len(n) for n in names) + 1)
     put_u32(fnt, 0, 8)
     put_u16(fnt, 6, 1)
@@ -938,7 +993,7 @@ def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", vers
                 c1 = 2 if is_edge else 1
                 banner[base + y * 4 + x // 2] = c0 | (c1 << 4)
     badge = "GBC" if embed_name.endswith(".gbc") else "GB" if embed_name.endswith(".gb") else "GBA"
-    banner_line = f"{title or 'Untitled'} [{code or '----'}] {badge}"[:128]
+    banner_line = (title or "Untitled" if player else f"{title or 'Untitled'} [{code or '----'}] {badge}")[:128]
     field = bytearray(256)
     _write_utf16(field, 0, 256, banner_line)
     for lang in range(6):
@@ -947,8 +1002,10 @@ def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", vers
 
     readme = (
         f"KGB NDS carrier\nThis is not a port. {embed_name} is the original ROM image, byte for byte.\n"
-        f"Booting this file only shows the label. Extract {embed_name} to play.\n"
+        f"Booting this file shows blank screens. Extract {embed_name} to play.\n"
     ).encode("ascii")
+    if player:
+        readme = notices
 
     cursor = 0x4000
     arm9_off = cursor
@@ -961,8 +1018,10 @@ def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", vers
     cursor = align_up(cursor + 16, 0x200)
     banner_off = cursor
     cursor = align_up(cursor + len(banner), 0x200)
-    rom_off = cursor
-    cursor = align_up(cursor + len(rom), 4)
+    # A playable file already holds the game inside its program, so its file list points there.
+    rom_off = arm9_off + PLAYER_GAME if player else cursor
+    if not player:
+        cursor = align_up(cursor + len(rom), 4)
     readme_off = cursor
     cursor += len(readme)
 
@@ -992,12 +1051,12 @@ def _pack_nds_carrier(rom: bytes, title: str, code: str, maker: str = "01", vers
     out[0x14] = cap
     out[0x1E] = version & 0xFF
     put_u32(out, 0x20, arm9_off)
-    put_u32(out, 0x24, 0x02000000)
+    put_u32(out, 0x24, PLAYER_ARM9_ENTRY if player else 0x02000000)
     put_u32(out, 0x28, 0x02000000)
     put_u32(out, 0x2C, len(arm9))
     put_u32(out, 0x30, arm7_off)
-    put_u32(out, 0x34, 0x03800000)
-    put_u32(out, 0x38, 0x03800000)
+    put_u32(out, 0x34, PLAYER_ARM7_RAM if player else 0x03800000)
+    put_u32(out, 0x38, PLAYER_ARM7_RAM if player else 0x03800000)
     put_u32(out, 0x3C, len(arm7))
     put_u32(out, 0x40, fnt_off)
     put_u32(out, 0x44, len(fnt))
@@ -1336,7 +1395,7 @@ def extract_cia(path: Path, data: bytes, out_dir: Path, trim: bool, pack_nds: bo
         write_png(png_path, info["icon"], 48, 48)
     nds_path = None
     if pack_nds:
-        nds_bytes = _pack_nds_carrier(
+        nds_bytes = make_nds(
             rom,
             stem_title,
             stem_code if len(stem_code) == 4 else "KGBX",
@@ -1420,7 +1479,7 @@ def handle_raw_rom(path: Path, data: bytes, out_dir: Path, pack_nds: bool) -> No
     if pack_nds:
         out_dir.mkdir(parents=True, exist_ok=True)
         stem = f"{sanitize(title)} [{sanitize(code)}]"
-        nds_bytes = _pack_nds_carrier(data, title, code, maker, head.get("version", 0), f"rom.{ext}")
+        nds_bytes = make_nds(data, title, code, maker, head.get("version", 0), f"rom.{ext}")
         nds_path = out_dir / f"{stem}.nds"
         nds_path.write_bytes(nds_bytes)
         print(f"nds       {nds_path}")
@@ -1537,12 +1596,12 @@ def blz_compress_literals(data: bytes) -> bytes:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="kgb.py",
-        description="Extract GBA/GB/GBC ROMs from 3DS VC .cia/.cxi, inspect .nds files, or pack .nds carriers.",
+        description="Extract GBA/GB/GBC ROMs from 3DS VC .cia/.cxi, inspect .nds files, or pack them into .nds files.",
     )
     parser.add_argument("inputs", nargs="*", type=Path, help="input .cia / .cxi / .nds / .gba / .gb / .gbc file(s)")
     parser.add_argument("-o", "--out", type=Path, default=Path("."), help="output directory")
     parser.add_argument("--trim-ff", action="store_true", help="drop trailing 0xFF padding from GBA ROMs")
-    parser.add_argument("--pack-nds", action="store_true", help="also build a .nds carrier binary for extracted/input ROMs")
+    parser.add_argument("--pack-nds", action="store_true", help="also build a .nds: playable for GB/GBC games, storage only for GBA games")
     parser.add_argument("--extract-all", action="store_true", help="extract all NitroFS files when inspecting a .nds ROM")
     parser.add_argument("--synth", type=Path, help="write a synthetic GBA test CIA and exit")
     parser.add_argument("--synth-gb", type=Path, help="write a synthetic GB RomFS test CIA and exit")

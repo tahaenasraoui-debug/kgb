@@ -1,5 +1,5 @@
 import type { RomHashes } from "./hash.ts";
-import type { BannerPatch, CarrierInput, NdsInfo } from "./nds.ts";
+import { runsOnDs, type BannerPatch, type CarrierInput, type NdsInfo } from "./nds.ts";
 import {
   handleWorkerRequest,
   type InspectResult,
@@ -78,7 +78,25 @@ export async function inspectInWorker(
   return res.result;
 }
 
-export async function packNdsInWorker(input: CarrierInput): Promise<Uint8Array> {
+let playerFile: Promise<Uint8Array> | null = null;
+
+/** The emulator that goes inside playable DS files. Fetched once, when it is first needed. */
+function loadPlayer(): Promise<Uint8Array> {
+  playerFile ??= fetch("/ds-player.bin")
+    .then(async (res) => {
+      if (!res.ok) throw new Error();
+      return new Uint8Array(await res.arrayBuffer());
+    })
+    .catch(() => {
+      playerFile = null; // Lets the next click try again
+      throw new KgbError("Couldn’t load the DS player. Check your connection and try again.");
+    });
+  return playerFile;
+}
+
+/** Makes a DS file that runs the game when it can, and a title card otherwise. */
+export async function packNdsInWorker(card: CarrierInput): Promise<Uint8Array> {
+  const input = runsOnDs(card.rom) ? { ...card, player: await loadPlayer() } : card;
   const res = await dispatch({ id: nextId++, action: "pack-nds", input });
   if (!res.ok) throw unwrapError(res);
   if (res.action !== "pack-nds") throw new KgbError("Unexpected worker response.");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path, { join } from "node:path";
 import { test } from "node:test";
@@ -29,6 +29,7 @@ import {
   patchNdsBanner,
   quantizeToBanner,
   runArm9Blit,
+  runsOnDs,
 } from "./nds.ts";
 import { readSaveFile } from "./save.ts";
 import { FRAME_BYTES } from "./screen.ts";
@@ -504,6 +505,78 @@ test("python CLI extracts GB RomFS CIA, batches files, and --pack-nds matches TS
     assert.equal(ndsInfo.headerCrcOk, true);
     assert.equal(ndsInfo.logoCrcOk, true);
     assert.deepEqual(ndsInfo.gba?.rom, buildSyntheticRom());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("playable DS files hold the player and one copy of the game, the same from TS and Python", () => {
+  const player = Uint8Array.from(readFileSync(path.resolve("public/ds-player.bin")));
+  const dir = mkdtempSync(join(tmpdir(), "kgb-player-"));
+  try {
+    for (const isCgb of [false, true]) {
+      const game = buildSyntheticGbRom(isCgb);
+      const ext = isCgb ? "gbc" : "gb";
+      assert.equal(runsOnDs(game), true);
+      const { title, version } = readGbHeader(game, 0x100);
+      const nds = packGbaAsNds({ rom: game, title, version, embedName: `rom.${ext}`, player });
+      const info = parseNds(nds, "game.nds");
+      assert.deepEqual(info.warnings, []);
+      assert.equal(info.gameCode, "KGBE");
+      assert.equal(info.bannerTitle, title);
+      assert.deepEqual(info.embeddedGb?.rom, game);
+      assert.deepEqual(
+        info.files.map((file) => file.name),
+        [`rom.${ext}`, "licenses.txt"],
+      );
+      const notices = new TextDecoder().decode(extractNitroFile(nds, info.files[1]!));
+      for (const name of ["GameYob", "libnds", "libfat"]) assert.ok(notices.includes(name));
+
+      // The player looks for its game at this fixed spot.
+      const mark = 0x4000 + 0x17fff0;
+      assert.equal(new TextDecoder().decode(nds.subarray(mark, mark + 4)), "KGBR");
+      assert.deepEqual(nds.slice(mark + 16, mark + 16 + game.length), game);
+
+      const input = join(dir, `game.${ext}`);
+      writeFileSync(input, game);
+      execFileSync("python3", [KGB_PY, input, "-o", dir, "--pack-nds"]);
+      const code = isCgb ? "KGBC" : "DMG0";
+      const fromPython = Uint8Array.from(readFileSync(join(dir, `${title} [${code}].nds`)));
+      // Only the menu icon differs between the two tools, so compare both sides of the banner.
+      const banner = info.bannerOffset;
+      assert.equal(fromPython.length, nds.length);
+      assert.deepEqual(fromPython.slice(0, banner), nds.slice(0, banner));
+      assert.deepEqual(fromPython.slice(banner + 0x240), nds.slice(banner + 0x240));
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("games the DS player can't run keep the title card", () => {
+  const player = Uint8Array.from(readFileSync(path.resolve("public/ds-player.bin")));
+  const game = buildSyntheticGbRom(false);
+  const camera = Uint8Array.from(game);
+  camera[0x147] = 0xfc;
+  const tooBig = new Uint8Array(4 * 1024 * 1024);
+  tooBig.set(game);
+  for (const rom of [buildSyntheticRom(), camera, tooBig]) {
+    assert.equal(runsOnDs(rom), false);
+    assert.throws(() => packGbaAsNds({ rom, player }), KgbError);
+  }
+  assert.throws(() => packGbaAsNds({ rom: game, player: player.subarray(0, 5000) }), KgbError);
+
+  // Without the player file beside it, the Python tool still stores the ROM and says so.
+  const dir = mkdtempSync(join(tmpdir(), "kgb-card-"));
+  try {
+    copyFileSync(KGB_PY, join(dir, "kgb.py"));
+    writeFileSync(join(dir, "game.gb"), game);
+    execFileSync("python3", [join(dir, "kgb.py"), join(dir, "game.gb"), "-o", dir, "--pack-nds"], {
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    const { title } = readGbHeader(game, 0x100);
+    const card = parseNds(Uint8Array.from(readFileSync(join(dir, `${title} [DMG0].nds`))), "c.nds");
+    assert.equal(card.files[1]?.name, "readme.txt");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
