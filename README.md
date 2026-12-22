@@ -14,7 +14,7 @@
 
 Conversion happens in your browser or terminal. Your files are never uploaded.
 
-![Files flying through a portal and becoming GBA cartridges, then DS cards](docs/assets/demo.gif)
+![Files flying through a portal and becoming cartridges, then DS cards, ending on a GB game that plays on a DS](docs/assets/demo.gif)
 
 The recording and screenshots use generated test files with made-up names, not real games.
 
@@ -40,7 +40,7 @@ The 3D scene uses generic models with no logos or game art. If 3D isn't availabl
 
 - **GBA games don't run on a DS.** Their `.nds` only shows a title card. The ROM is stored inside, and you can extract it again. The same goes for GB and GBC games over 2 MB or with rare cartridge hardware, such as a camera or motion sensor.
 - **Playable DS files are only tested in melonDS.** Real consoles, flashcarts and DraStic are untested.
-- **Some games can't save in melonDS.** It gives these files 8 KB of save space, and some games need more. The game then shows a warning. On a flashcart, saves are written to the SD card.
+- **Some games can't save in melonDS.** It gives these files 8 KB of save space, and some games need more. The game then shows a warning. On a flashcart, saves should go to the SD card, but that is only tested with a simulated one.
 - **3DS files must be decrypted.** Use GodMode9 on your console first.
 - **KGB doesn't make `.cia` files.** It only extracts from them. To build one, use an injector such as NSUI.
 - **Only use games you own.** Don't share ROM, BIOS or CIA files. For bug reports, make a test file with `--synth` or `--synth-gb`.
@@ -50,6 +50,8 @@ The 3D scene uses generic models with no logos or game art. If 3D isn't availabl
 | Desktop | Phone |
 | :---: | :---: |
 | ![KGB on a desktop with eleven converted games](docs/assets/desktop.png) | ![KGB on a phone with seven converted games](docs/assets/mobile.png) |
+
+![A GB game selected in the DS view, with its playable .nds download](docs/assets/ds.png)
 
 ## Run it locally
 
