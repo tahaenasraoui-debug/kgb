@@ -26,11 +26,14 @@ import { caaJson, ndsDownloadName, trimTrailingFf } from "@/lib/kgb/format";
 import { computeRomHashes, type RomHashes } from "@/lib/kgb/hash";
 import {
   extractNitroFile,
+  PLAYER_CODE,
   previewHeaderIcon,
+  runsOnDs,
   squareImage,
   type NdsFile,
   type RgbaImage,
 } from "@/lib/kgb/nds";
+import { readGbHeader } from "@/lib/kgb/gb";
 import { renderCarrierScreens, type CarrierLabel } from "@/lib/kgb/screen";
 import { packNdsInWorker, patchNdsInWorker } from "@/lib/kgb/worker-client";
 import { ZipBuilder } from "@/lib/kgb/zip";
@@ -44,7 +47,8 @@ const REPO_URL = "https://github.com/tahaenasraoui-debug/kgb";
 
 const CONVERSIONS: [string, string][] = [
   [".cia or .cxi", "The .gba, .gb or .gbc game inside, with its icon and save type"],
-  [".gba, .gb or .gbc", "A .nds file that shows a title card on a DS and stores the ROM"],
+  [".gb or .gbc", "A .nds file that plays the game on a DS"],
+  [".gba", "A .nds file that shows a title card on a DS and stores the ROM"],
   [".nds", "Any game stored inside, every other file, and a new menu icon or title"],
 ];
 
@@ -123,7 +127,9 @@ export function KgbApp() {
       loaded.kind === "cia"
         ? loaded.dossier.titleId || loaded.dossier.fileName
         : loaded.kind === "nds"
-          ? loaded.info.gameCode || loaded.info.fileName
+          ? loaded.info.gameCode === PLAYER_CODE
+            ? `${PLAYER_CODE}-${loaded.hashes?.crc32}` // Every playable DS file has the same code
+            : loaded.info.gameCode || loaded.info.fileName
           : held.code || loaded.fileName;
     return {
       rom: activeRom,
@@ -409,6 +415,17 @@ export function KgbApp() {
     setZipContents(next === "ds" ? "nds" : "rom");
   }
 
+  const gbSave = activeRom && runsOnDs(activeRom) ? readGbHeader(activeRom, 0x100).ramSizeBytes : 0;
+  const dsRoms = games.flatMap((g) => {
+    const held = g.loaded && g.loaded.kind !== "nds" ? heldRom(g.loaded) : null;
+    return held ? [runsOnDs(held.rom)] : [];
+  });
+  const dsNote = dsRoms.every(Boolean)
+    ? "It plays the game on a DS."
+    : dsRoms.some(Boolean)
+      ? "GB and GBC games up to 2 MB play on a DS. The others only show a title card."
+      : "A DS shows the title card but doesn’t run the game.";
+
   const caption = batch
     ? batch.total > 1
       ? `Converting, ${batch.done} of ${batch.total} done`
@@ -418,7 +435,7 @@ export function KgbApp() {
         ? "Nothing to convert in this file."
         : "Your DS file is open below."
       : act === "ds"
-        ? "Pick a card to download its .nds. A DS shows the title card but doesn’t run the game."
+        ? `Pick a card to download its .nds. ${dsNote}`
         : stageGames.length === 1
           ? "Pick the cartridge to download your game."
           : "Pick any cartridge to download that game.";
@@ -701,6 +718,8 @@ export function KgbApp() {
 
                 {screens && label && iconPreview && (
                   <CarrierPanel
+                    runsGame={runsOnDs(activeRom!)}
+                    bigSave={gbSave > 8192}
                     embedName={label.embedName ?? "rom.gba"}
                     top={screens.top}
                     bottom={screens.bottom}

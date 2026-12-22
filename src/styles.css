@@ -2,6 +2,7 @@
 @import "@fontsource-variable/funnel-sans";
 @import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
+@source not "../ds-player";
 
 /*
  * Each machine on stage owns a colour, and controls use the colour of the machine they act on:
