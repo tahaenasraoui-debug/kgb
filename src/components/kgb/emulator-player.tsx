@@ -16,14 +16,22 @@ import {
   VolumeX,
 } from "lucide-react";
 import type { MgbaPlay, MgbaStateSlot } from "@wasm-gaming/mgba-wasm";
+import { readSaveFile } from "@/lib/kgb/save";
 import type { RomSystem } from "@/lib/kgb/types";
-import { downloadBlob } from "./file-helpers";
+import { bytesToBlob, downloadBlob } from "./file-helpers";
+import { handOverSave, nextWasmUrl, type SaveHandover } from "./mgba-saves";
+import { readBatterySave, writeBatterySave } from "./save-storage";
 import { Facts, type Fact } from "./shared";
+
+/** Settles when the last game has shut down and its save is on disk. */
+let stopping: Promise<void> = Promise.resolve();
 
 export type EmulatorPlayerProps = {
   rom: Uint8Array;
   title: string;
   system: RomSystem;
+  /** Download name for the save, without an extension. */
+  saveName: string;
   namespaceHint?: string;
 };
 
@@ -99,10 +107,17 @@ function TouchPadButton({
   );
 }
 
-export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPlayerProps) {
+export function EmulatorPlayer({
+  rom,
+  title,
+  system,
+  saveName,
+  namespaceHint,
+}: EmulatorPlayerProps) {
   const shellRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const playRef = useRef<MgbaPlay | null>(null);
+  const stopPlayRef = useRef<(() => Promise<void>) | null>(null);
   const thumbUrlsRef = useRef<string[]>([]);
 
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
@@ -116,6 +131,10 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
   const [slots, setSlots] = useState<MgbaStateSlot[]>([]);
   const [thumbUrls, setThumbUrls] = useState<Record<number, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
+  const [boots, setBoots] = useState(0);
+  const [incoming, setIncoming] = useState<{ name: string; data: Uint8Array } | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const saveInputRef = useRef<HTMLInputElement>(null);
 
   const namespace = useMemo(
     () => sanitizeNamespace(`${system}-${namespaceHint || title}`),
@@ -148,7 +167,6 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
     if (!stage) return;
 
     let cancelled = false;
-    let activePlay: MgbaPlay | null = null;
 
     setStatus("loading");
     setErrorMsg(null);
@@ -160,9 +178,14 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
         const mod = await import("@wasm-gaming/mgba-wasm");
         if (cancelled || !stageRef.current) return;
         const MgbaSDK = mod.default;
+        // The previous game finishes writing its save before this one reads it.
+        await stopping;
+        const stored = await readBatterySave(mod.storagePath("mgba", namespace).path);
+        if (cancelled || !stageRef.current) return;
+        const wasmUrl = nextWasmUrl();
         const romCopy = new Uint8Array(rom);
         const play = (await new MgbaSDK()
-          .config({ jsUrl: "/mgba/mgba.js", wasmUrl: "/mgba/mgba.wasm" })
+          .config({ jsUrl: "/mgba/mgba.js", wasmUrl })
           .options({
             system: system === "gba" ? "gba" : "gb",
             gbModel: system === "gbc" ? "cgb" : "auto",
@@ -177,11 +200,21 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
           .mount(stageRef.current)
           .start()) as MgbaPlay;
 
-        if (cancelled) {
+        const handover: SaveHandover = handOverSave(wasmUrl, stored, () => {
+          setSaveError(
+            "This save is bigger than the game can use, so the game started without it.",
+          );
+        });
+        const stop = async () => {
+          const unread = handover.stop();
           await play.destroy();
+          if (unread && stored) await writeBatterySave(play.storagePath, stored);
+        };
+        if (cancelled) {
+          stopping = stop().catch(() => {});
           return;
         }
-        activePlay = play;
+        stopPlayRef.current = stop;
         playRef.current = play;
         syncSlots(play);
         setStatus("ready");
@@ -199,15 +232,14 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
       cancelled = true;
       for (const url of thumbUrlsRef.current) URL.revokeObjectURL(url);
       thumbUrlsRef.current = [];
-      const toDestroy = activePlay ?? playRef.current;
+      const stop = stopPlayRef.current;
       playRef.current = null;
-      if (toDestroy) {
-        void toDestroy.destroy().catch(() => {});
-      }
+      stopPlayRef.current = null;
+      if (stop) stopping = stop().catch(() => {});
     };
     // Intentionally reboot emulator only when cartridge/system/namespace changes; live volume/blending use play.settings.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rom, system, namespace, syncSlots]);
+  }, [rom, system, namespace, syncSlots, boots]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -301,6 +333,55 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
     await play.states.remove(slot);
     syncSlots(play);
     showNotice(`Cleared slot ${slot + 1}`);
+  }
+
+  async function exportSave() {
+    const play = playRef.current;
+    if (!play) return;
+    setSaveError(null);
+    await play.flushSaves();
+    const data = await readBatterySave(play.storagePath);
+    if (!data) {
+      setSaveError("There’s no save yet. Save inside the game first, then try again.");
+      return;
+    }
+    downloadBlob(bytesToBlob(data), `${saveName}.sav`);
+    showNotice("Save downloaded");
+  }
+
+  async function pickSave(file: File) {
+    const play = playRef.current;
+    if (!play) return;
+    setSaveError(null);
+    setIncoming(null);
+    try {
+      const { data } = readSaveFile(new Uint8Array(await file.arrayBuffer()), system);
+      await play.flushSaves();
+      if (await readBatterySave(play.storagePath)) setIncoming({ name: file.name, data });
+      else await installSave(data);
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "That save could not be read.");
+    }
+  }
+
+  /** The emulator writes its own save when it stops, so it must be gone before the file changes. */
+  async function installSave(data: Uint8Array) {
+    const play = playRef.current;
+    const stop = stopPlayRef.current;
+    if (!play || !stop) return;
+    setIncoming(null);
+    setStatus("loading");
+    playRef.current = null;
+    stopPlayRef.current = null;
+    try {
+      const path = play.storagePath;
+      await stop();
+      await writeBatterySave(path, data);
+      showNotice("Save loaded");
+    } catch {
+      setSaveError("The browser couldn’t store that save.");
+    }
+    setBoots((n) => n + 1);
   }
 
   return (
@@ -531,7 +612,69 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
 
         <div className="mt-10 grid gap-x-14 gap-y-10 md:grid-cols-2">
           <div>
-            <h2 className="text-xl font-bold">Save states</h2>
+            <h2 className="text-xl font-bold">Game save</h2>
+            <p className="mt-1.5 max-w-[60ch] text-soft">
+              Take your progress to another emulator, or bring in a .sav
+              {system === "gba" ? " or a save dumped from a 3DS" : ""}.
+            </p>
+            <div className="mt-4 flex flex-wrap gap-3">
+              <button
+                type="button"
+                className="btn btn-plain"
+                disabled={status !== "ready"}
+                onClick={() => void exportSave()}
+              >
+                Export save
+              </button>
+              <button
+                type="button"
+                className="btn btn-plain"
+                disabled={status !== "ready"}
+                onClick={() => saveInputRef.current?.click()}
+              >
+                Import save
+              </button>
+              <input
+                ref={saveInputRef}
+                type="file"
+                accept=".sav,.srm,.sa1,.bin,application/octet-stream"
+                aria-label="Import a save file"
+                tabIndex={-1}
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void pickSave(file);
+                }}
+              />
+            </div>
+            {incoming && (
+              <div role="alert" className="mt-4">
+                <p className="max-w-[60ch] font-semibold break-words">
+                  Replace the save in this browser with {incoming.name}? Your current progress will
+                  be lost unless you export it first.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    className="btn btn-red"
+                    onClick={() => void installSave(incoming.data)}
+                  >
+                    Replace save
+                  </button>
+                  <button type="button" className="btn btn-plain" onClick={() => setIncoming(null)}>
+                    Keep current save
+                  </button>
+                </div>
+              </div>
+            )}
+            {saveError && (
+              <p role="alert" className="mt-4 max-w-[60ch] font-semibold text-red-deep">
+                {saveError}
+              </p>
+            )}
+
+            <h2 className="mt-10 text-xl font-bold">Save states</h2>
             <div className="mt-3 grid grid-cols-2 gap-x-5 gap-y-6">
               {[0, 1, 2, 3].map((slotIdx) => {
                 const slot = slots.find((s) => s.slot === slotIdx);
@@ -607,8 +750,8 @@ export function EmulatorPlayer({ rom, title, system, namespaceHint }: EmulatorPl
               />
             </div>
             <p className="mt-4 max-w-[60ch] text-sm text-soft">
-              Saves stay in this browser, on this device. Clearing site data deletes them. Runs on
-              mGBA (MPL-2.0).
+              Saves stay in this browser, on this device. Clearing site data deletes them, so export
+              the ones you care about. Runs on mGBA (MPL-2.0).
             </p>
           </div>
         </div>

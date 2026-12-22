@@ -7,6 +7,10 @@ All notable changes to KGB are documented here.
 ### Added
 - **3D portal stage:** 3DS files fly through a portal and land as cartridges you can click to download. A second portal turns them into DS cards.
 - **One ZIP for a whole batch:** ROMs, DS files, or both. Files that can't be read are skipped and listed.
+- **Save import and export:** move in-game saves between the player and other emulators as `.sav`, or import a save GodMode9 dumped from a 3DS.
+
+### Fixed
+- **Lost in-game saves:** many GBA games started with a blank save in the browser player, which then replaced the real one.
 
 ### Changed
 - **New interface and logo.** The sample-file buttons are gone from the page; the synthetic builders remain for tests and the CLI.
