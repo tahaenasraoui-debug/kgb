@@ -125,7 +125,13 @@ export function KgbApp() {
         : loaded.kind === "nds"
           ? loaded.info.gameCode || loaded.info.fileName
           : held.code || loaded.fileName;
-    return { rom: activeRom, title: held.title, system: held.system, hint };
+    return {
+      rom: activeRom,
+      title: held.title,
+      system: held.system,
+      saveName: fileStem(loaded),
+      hint,
+    };
   }, [activeRom, loaded]);
 
   const baseLabel = useMemo(
@@ -577,6 +583,7 @@ export function KgbApp() {
               rom={playable.rom}
               title={playable.title}
               system={playable.system}
+              saveName={playable.saveName}
               namespaceHint={playable.hint}
             />
           </>

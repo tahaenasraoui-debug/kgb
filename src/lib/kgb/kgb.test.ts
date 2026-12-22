@@ -30,6 +30,7 @@ import {
   quantizeToBanner,
   runArm9Blit,
 } from "./nds.ts";
+import { readSaveFile } from "./save.ts";
 import { FRAME_BYTES } from "./screen.ts";
 import { KgbError } from "./types.ts";
 import { handleWorkerRequest } from "./worker.ts";
@@ -536,4 +537,29 @@ test("ZIP archives open in another reader with every byte intact", async () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("save files are accepted by cartridge size and 3DS dumps are unwrapped", () => {
+  const save = Uint8Array.from({ length: 65536 }, (_, i) => (i * 7) & 0xff);
+  assert.deepEqual(readSaveFile(save, "gba"), { data: save, from3ds: false });
+  assert.equal(readSaveFile(new Uint8Array(131072 + 16), "gba").data.length, 131088);
+  assert.equal(readSaveFile(new Uint8Array(32768 + 48), "gbc").data.length, 32816);
+
+  const dump = new Uint8Array(0x180 * 0x200).fill(0xff);
+  dump.set([0x2e, 0x53, 0x41, 0x56]);
+  putU32(dump, 0x50, 0x200);
+  putU32(dump, 0x54, save.length);
+  dump.set(save, 0x200);
+  assert.deepEqual(readSaveFile(dump, "gba"), { data: save, from3ds: true });
+
+  // EEPROM saves are byte-swapped in blocks of 8 on the 3DS.
+  putU32(dump, 0x54, 512);
+  const eeprom = readSaveFile(dump, "gba").data;
+  assert.equal(eeprom.length, 512);
+  assert.deepEqual(eeprom.subarray(0, 8), save.slice(0, 8).reverse());
+
+  assert.throws(() => readSaveFile(dump, "gb"), KgbError);
+  assert.throws(() => readSaveFile(dump.subarray(0, 0x300), "gba"), KgbError);
+  assert.throws(() => readSaveFile(new Uint8Array(1000), "gba"), KgbError);
+  assert.throws(() => readSaveFile(new Uint8Array(0), "gba"), KgbError);
 });

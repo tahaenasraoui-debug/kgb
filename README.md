@@ -27,7 +27,7 @@ The recording and screenshots use generated test files with made-up names, not r
 | `.nds` | Any GBA, GB or GBC game stored inside, the other files, and a way to change the menu icon and title |
 
 - **Convert many at once.** Drop in a batch and click any cartridge to download that game, or save them all as one ZIP of ROMs, DS files, or both. Files that can't be read are listed and skipped.
-- **Play in the browser.** Games run on mGBA with four save slots, screenshots, and keyboard, controller or touch controls. Saves stay in that browser.
+- **Play in the browser.** Games run on mGBA with four save slots, screenshots, and keyboard, controller or touch controls. Saves stay in that browser, and you can export them or import a `.sav` or a save dumped from a 3DS.
 - **Check your ROMs.** Every ROM gets CRC32, MD5, SHA-1 and SHA-256 checksums to compare with a database. You can also cut the empty padding off GBA games extracted from 3DS files.
 - **Edit DS title cards.** Change the title, codes and icon before you download.
 - **Use the terminal.** `public/kgb.py` does the extraction and DS packing without a browser. It's one Python file with no dependencies.
